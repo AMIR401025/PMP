@@ -25,7 +25,7 @@ PlatformSafeAreaInsets readPlatformSafeAreaInsets() {
 
   if (bottom <= 0 && _isNotchedIosStandalone()) {
     final isLandscape = web.window.innerWidth > web.window.innerHeight;
-    bottom = isLandscape ? 21.0 : 34.0;
+    bottom = isLandscape ? 14.0 : 22.0;
   }
 
   return PlatformSafeAreaInsets(top: top, bottom: bottom);
