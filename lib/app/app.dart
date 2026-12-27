@@ -1,0 +1,210 @@
+import 'dart:ui';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:pmpp/app/controllers/pmpp_controllers.dart';
+import 'package:pmpp/app/screens/dashboard_screen.dart';
+import 'package:pmpp/app/screens/settings_screen.dart';
+import 'package:pmpp/app/screens/today_screen.dart';
+import 'package:pmpp/app/screens/waiting_screen.dart';
+import 'package:pmpp/app/widgets/pin_lock_screen.dart';
+import 'package:pmpp/app/widgets/unified_capture_sheet.dart';
+import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
+import 'package:pmpp/core/storage/backup_service.dart';
+import 'package:pmpp/core/theme/app_theme.dart';
+import 'package:pmpp/modules/ai_planner/domain/ai_planner_engine.dart';
+import 'package:pmpp/modules/categories/data/category_repository.dart';
+import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
+import 'package:pmpp/modules/planning/domain/repositories/plan_repository.dart';
+import 'package:pmpp/modules/security/data/security_repository.dart';
+import 'package:pmpp/modules/settings/data/settings_repository.dart';
+import 'package:provider/provider.dart';
+
+/// Root PMPP application assembling all modular controllers, balanced Apple HIG
+/// theme, optional Hashed PIN gate, and frosted CupertinoTabBar shell.
+class PmppApp extends StatelessWidget {
+  const PmppApp({
+    super.key,
+    required this.planRepository,
+    required this.categoryRepository,
+    required this.settingsRepository,
+    required this.securityRepository,
+    required this.aiEngine,
+    this.backupService,
+    this.clock,
+  });
+
+  final PlanRepository planRepository;
+  final CategoryRepository categoryRepository;
+  final SettingsRepository settingsRepository;
+  final SecurityRepository securityRepository;
+  final AiPlannerEngine aiEngine;
+  final BackupService? backupService;
+  final DateTime Function()? clock;
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => SettingsController(settingsRepository)..init(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => SecurityController(securityRepository)..init(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => PlanningController(
+            planRepository: planRepository,
+            categoryRepository: categoryRepository,
+            backupService: backupService,
+            clock: clock,
+          )..init(),
+        ),
+        ChangeNotifierProvider(create: (_) => AiDraftController(aiEngine)),
+      ],
+      child: Consumer<SettingsController>(
+        builder: (context, settingsCtrl, _) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            title: 'PMP',
+            locale: settingsCtrl.locale,
+            supportedLocales: const [Locale('fa'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: settingsCtrl.settings.themeMode,
+            home: const _SecurityGate(),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SecurityGate extends StatelessWidget {
+  const _SecurityGate();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final security = context.watch<SecurityController>();
+
+    if (!security.isInitialized) {
+      return const Scaffold(
+        body: Center(child: CupertinoActivityIndicator()),
+      );
+    }
+
+    if (security.isPinEnabled && !security.isUnlocked) {
+      return PinLockScreen(
+        title: l10n.enterPinTitle,
+        onPinCompleted: security.unlock,
+      );
+    }
+
+    return const _PmppAppleShell();
+  }
+}
+
+class _PmppAppleShell extends StatefulWidget {
+  const _PmppAppleShell();
+
+  @override
+  State<_PmppAppleShell> createState() => _PmppAppleShellState();
+}
+
+class _PmppAppleShellState extends State<_PmppAppleShell> {
+  int _tabIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final b = Theme.of(context).brightness;
+    final waitingCount = context.watch<PlanningController>().waitingPlans.length;
+
+    final pages = [
+      TodayScreen(
+        onAddPressed: () => UnifiedCaptureSheet.show(context),
+        onEditPlan: (item) =>
+            UnifiedCaptureSheet.show(context, existing: item),
+      ),
+      DashboardScreen(
+        onAddPlan: ({horizon = PlanHorizon.shortTerm, parentId}) =>
+            UnifiedCaptureSheet.show(
+          context,
+          initialHorizon: horizon,
+          initialParentId: parentId,
+          startInAiTab: false,
+        ),
+        onEditPlan: (item) =>
+            UnifiedCaptureSheet.show(context, existing: item),
+      ),
+      WaitingScreen(
+        onEditPlan: (item) =>
+            UnifiedCaptureSheet.show(context, existing: item),
+      ),
+      const SettingsScreen(),
+    ];
+
+    return Scaffold(
+      extendBody: true,
+      body: IndexedStack(
+        index: _tabIndex,
+        children: pages,
+      ),
+      floatingActionButton: _tabIndex == 3
+          ? null
+          : FloatingActionButton(
+              elevation: 2,
+              backgroundColor: AppTheme.accent(b),
+              foregroundColor: Colors.white,
+              shape: const CircleBorder(),
+              onPressed: () => UnifiedCaptureSheet.show(context),
+              child: const Icon(CupertinoIcons.plus, size: 26),
+            ),
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: CupertinoTabBar(
+            currentIndex: _tabIndex,
+            onTap: (i) => setState(() => _tabIndex = i),
+            backgroundColor: AppTheme.background(b).withValues(alpha: 0.84),
+            activeColor: AppTheme.accent(b),
+            inactiveColor: AppTheme.secondaryText(b),
+            border: Border(
+              top: BorderSide(color: AppTheme.hairline(b), width: 0.5),
+            ),
+            items: [
+              BottomNavigationBarItem(
+                icon: const Icon(CupertinoIcons.today),
+                label: l10n.tabToday,
+              ),
+              BottomNavigationBarItem(
+                icon: const Icon(CupertinoIcons.chart_bar_alt_fill),
+                label: l10n.tabDashboard,
+              ),
+              BottomNavigationBarItem(
+                icon: Badge(
+                  isLabelVisible: waitingCount > 0,
+                  backgroundColor: AppTheme.statusWaiting,
+                  label: Text('$waitingCount'),
+                  child: const Icon(CupertinoIcons.hourglass),
+                ),
+                label: l10n.tabWaiting,
+              ),
+              BottomNavigationBarItem(
+                icon: const Icon(CupertinoIcons.settings),
+                label: l10n.tabSettings,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

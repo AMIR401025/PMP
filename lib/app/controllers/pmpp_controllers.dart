@@ -1,0 +1,442 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:pmpp/core/l10n_calendar/app_date_formatter.dart';
+import 'package:pmpp/core/storage/backup_service.dart';
+import 'package:pmpp/modules/ai_planner/domain/ai_planner_engine.dart';
+import 'package:pmpp/modules/categories/data/category_repository.dart';
+import 'package:pmpp/modules/categories/domain/plan_category.dart';
+import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
+import 'package:pmpp/modules/planning/domain/entities/plan_item.dart';
+import 'package:pmpp/modules/planning/domain/entities/sub_task.dart';
+import 'package:pmpp/modules/planning/domain/repositories/plan_repository.dart';
+import 'package:pmpp/modules/planning/domain/services/plan_lifecycle_service.dart';
+import 'package:pmpp/modules/reminder/domain/reminder_detector.dart';
+import 'package:pmpp/modules/security/data/security_repository.dart';
+import 'package:pmpp/modules/settings/data/settings_repository.dart';
+import 'package:pmpp/modules/settings/domain/app_settings.dart';
+import 'package:uuid/uuid.dart';
+
+/// Controls locale (`fa`/`en`) and balanced Light/Dark theme settings.
+class SettingsController extends ChangeNotifier {
+  SettingsController(this._repository);
+
+  final SettingsRepository _repository;
+  AppSettings _settings = const AppSettings();
+
+  AppSettings get settings => _settings;
+  Locale get locale => Locale(_settings.localeCode);
+
+  Future<void> init() async {
+    _settings = await _repository.load();
+    notifyListeners();
+  }
+
+  Future<void> setLocaleCode(String code) async {
+    _settings = _settings.copyWith(localeCode: code);
+    notifyListeners();
+    await _repository.save(_settings);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _settings = _settings.copyWith(themeMode: mode);
+    notifyListeners();
+    await _repository.save(_settings);
+  }
+
+  Future<void> reloadFromStorage() async {
+    _settings = await _repository.load();
+    notifyListeners();
+  }
+}
+
+/// Controls optional Hashed-PIN app lock state without storing plaintext PINs.
+class SecurityController extends ChangeNotifier {
+  SecurityController(this._repository);
+
+  final SecurityRepository _repository;
+  bool _isPinEnabled = false;
+  bool _isUnlocked = true;
+  bool _isInitialized = false;
+
+  bool get isPinEnabled => _isPinEnabled;
+  bool get isUnlocked => _isUnlocked;
+  bool get isInitialized => _isInitialized;
+
+  Future<void> init() async {
+    final config = await _repository.loadConfig();
+    _isPinEnabled = config.isEnabled;
+    _isUnlocked = !config.isEnabled;
+    _isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<bool> unlock(String candidatePin) async {
+    final ok = await _repository.verifyPin(candidatePin);
+    if (ok) {
+      _isUnlocked = true;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  void lock() {
+    if (_isPinEnabled) {
+      _isUnlocked = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> enablePin(String newPin) async {
+    await _repository.enablePin(newPin);
+    _isPinEnabled = true;
+    _isUnlocked = true;
+    notifyListeners();
+  }
+
+  Future<bool> disablePin(String currentPin) async {
+    final ok = await _repository.disablePin(currentPin);
+    if (ok) {
+      _isPinEnabled = false;
+      _isUnlocked = true;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  Future<bool> changePin({
+    required String currentPin,
+    required String newPin,
+  }) {
+    return _repository.changePin(currentPin: currentPin, newPin: newPin);
+  }
+}
+
+/// Coordinates plans, categories, rollover, reminders, dashboard metrics, and backups.
+class PlanningController extends ChangeNotifier {
+  PlanningController({
+    required this._planRepository,
+    required this._categoryRepository,
+    this._backupService,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  final PlanRepository _planRepository;
+  final CategoryRepository _categoryRepository;
+  final BackupService? _backupService;
+  final DateTime Function() _clock;
+  final Uuid _uuid = const Uuid();
+
+  StreamSubscription<List<PlanItem>>? _planSub;
+  StreamSubscription<List<PlanCategory>>? _catSub;
+
+  List<PlanItem> _plans = const [];
+  List<PlanCategory> _categories = const [];
+  bool _isLoading = true;
+
+  List<PlanItem> get plans => _plans;
+  List<PlanCategory> get categories => _categories;
+  bool get isLoading => _isLoading;
+  DateTime get now => _clock();
+
+  Future<void> init() async {
+    _categories = await _categoryRepository.getAll();
+    _plans = await _planRepository.getAllPlans();
+    _isLoading = false;
+    notifyListeners();
+
+    _catSub = _categoryRepository.watchAll().listen((items) {
+      _categories = items;
+      notifyListeners();
+    });
+    _planSub = _planRepository.watchPlans().listen((items) {
+      _plans = items;
+      _isLoading = false;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _planSub?.cancel();
+    _catSub?.cancel();
+    super.dispose();
+  }
+
+  List<PlanItem> get todayPlans {
+    final today = AppDateFormatter.startOfLocalDay(now);
+    return _plans.where((item) {
+      if (item.horizon != PlanHorizon.daily) return false;
+      final target = item.targetDate ?? item.createdAt;
+      return AppDateFormatter.isSameLocalDay(target, today);
+    }).toList();
+  }
+
+  List<PlanItem> get rolloverCandidates =>
+      PlanLifecycleService.findRolloverCandidates(_plans, now);
+
+  List<PlanItem> get waitingPlans =>
+      _plans.where((p) => p.status == PlanStatus.waiting).toList();
+
+  List<ReminderAlert> get dueAlerts =>
+      ReminderDetector.collectDueAlerts(_plans, now);
+
+  DashboardSummary get dashboardSummary =>
+      PlanLifecycleService.computeDashboardSummary(_plans);
+
+  List<PlanItem> plansByHorizon(PlanHorizon horizon) =>
+      _plans.where((p) => p.horizon == horizon).toList();
+
+  List<PlanItem> childrenOf(String parentId) =>
+      _plans.where((p) => p.parentId == parentId).toList();
+
+  PlanItem? findPlanById(String? id) {
+    if (id == null) return null;
+    for (final p in _plans) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  PlanCategory? findCategoryById(String? id) {
+    if (id == null) return null;
+    for (final c in _categories) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  int rolledUpProgress(PlanItem parent) =>
+      PlanLifecycleService.computeParentRollupProgress(parent, _plans);
+
+  Future<void> saveCategory({
+    String? id,
+    required String nameFa,
+    required String nameEn,
+    required int colorHex,
+    String iconKey = 'folder',
+  }) async {
+    final category = PlanCategory(
+      id: id ?? 'cat_${_uuid.v4().substring(0, 8)}',
+      nameFa: nameFa.trim(),
+      nameEn: nameEn.trim(),
+      colorHex: colorHex,
+      iconKey: iconKey,
+      isDefault: false,
+      sortOrder: _categories.length,
+    );
+    await _categoryRepository.upsert(category);
+  }
+
+  Future<void> deleteCategory(String id) async {
+    await _categoryRepository.delete(id);
+  }
+
+  Future<void> createPlan({
+    required String title,
+    String notes = '',
+    PlanHorizon horizon = PlanHorizon.daily,
+    String? categoryId,
+    PlanStatus status = PlanStatus.todo,
+    int progress = 0,
+    String? parentId,
+    List<SubTask> subtasks = const [],
+    String? waitingFor,
+    DateTime? followUpAt,
+    DateTime? targetDate,
+    DateTime? reminderAt,
+    PlanRecurrence recurrence = PlanRecurrence.none,
+  }) async {
+    final ts = now;
+    final item = PlanItem(
+      id: _uuid.v4(),
+      title: title.trim(),
+      notes: notes.trim(),
+      horizon: horizon,
+      categoryId: categoryId ?? (_categories.isNotEmpty ? _categories.first.id : null),
+      status: status,
+      progress: status == PlanStatus.done ? 100 : progress,
+      parentId: parentId,
+      subtasks: subtasks,
+      waitingFor: waitingFor?.trim().isEmpty ?? true ? null : waitingFor!.trim(),
+      followUpAt: followUpAt,
+      targetDate: targetDate ?? AppDateFormatter.startOfLocalDay(ts),
+      reminderAt: reminderAt,
+      recurrence: recurrence,
+      sortOrder: _plans.length,
+      createdAt: ts,
+      updatedAt: ts,
+      completedAt: status == PlanStatus.done ? ts : null,
+    );
+    await _planRepository.upsertPlan(item);
+  }
+
+  Future<void> updatePlan(PlanItem item) async {
+    await _planRepository.upsertPlan(item.copyWith(updatedAt: now));
+  }
+
+  Future<void> changeStatus(
+    PlanItem item,
+    PlanStatus newStatus, {
+    String? waitingFor,
+    DateTime? followUpAt,
+  }) async {
+    final ts = now;
+    final transitioned = PlanLifecycleService.applyStatusChange(
+      item,
+      newStatus,
+      ts,
+      waitingFor: waitingFor,
+      followUpAt: followUpAt,
+    );
+    final toSave = <PlanItem>[transitioned];
+    if (newStatus == PlanStatus.done && item.status != PlanStatus.done) {
+      final next = PlanLifecycleService.buildNextRecurrence(
+        completedItem: transitioned,
+        newId: _uuid.v4(),
+        now: ts,
+      );
+      if (next != null) toSave.add(next);
+    }
+    await _planRepository.saveMany(toSave);
+  }
+
+  Future<void> toggleDoneQuick(PlanItem item) {
+    final next =
+        item.status == PlanStatus.done ? PlanStatus.todo : PlanStatus.done;
+    return changeStatus(item, next);
+  }
+
+  Future<void> toggleSubTask(PlanItem item, String subTaskId) async {
+    final ts = now;
+    final updated = PlanLifecycleService.toggleSubTask(item, subTaskId, ts);
+    final toSave = <PlanItem>[updated];
+    if (updated.status == PlanStatus.done && item.status != PlanStatus.done) {
+      final next = PlanLifecycleService.buildNextRecurrence(
+        completedItem: updated,
+        newId: _uuid.v4(),
+        now: ts,
+      );
+      if (next != null) toSave.add(next);
+    }
+    await _planRepository.saveMany(toSave);
+  }
+
+  Future<void> rolloverItemToToday(PlanItem item) {
+    return _planRepository.upsertPlan(
+      PlanLifecycleService.rolloverToDate(item, now, now),
+    );
+  }
+
+  Future<void> rolloverAllToToday() async {
+    final candidates = rolloverCandidates;
+    if (candidates.isEmpty) return;
+    final ts = now;
+    await _planRepository.saveMany(
+      candidates
+          .map((c) => PlanLifecycleService.rolloverToDate(c, ts, ts))
+          .toList(),
+    );
+  }
+
+  Future<void> confirmAiDrafts(List<AiPlanDraft> drafts) async {
+    if (drafts.isEmpty) return;
+    final ts = now;
+    final items = <PlanItem>[];
+    for (var i = 0; i < drafts.length; i++) {
+      final d = drafts[i];
+      if (d.title.trim().isEmpty) continue;
+      final subs = d.subtaskTitles
+          .where((s) => s.trim().isNotEmpty)
+          .map((s) => SubTask(id: _uuid.v4(), title: s.trim()))
+          .toList();
+      items.add(
+        PlanItem(
+          id: _uuid.v4(),
+          title: d.title.trim(),
+          notes: d.notes.trim(),
+          horizon: d.horizon,
+          categoryId: d.categoryId,
+          status: d.status,
+          subtasks: subs,
+          waitingFor: d.waitingFor,
+          followUpAt: d.followUpAt,
+          targetDate: d.targetDate ?? AppDateFormatter.startOfLocalDay(ts),
+          recurrence: d.recurrence,
+          sortOrder: _plans.length + i,
+          createdAt: ts,
+          updatedAt: ts,
+        ),
+      );
+    }
+    if (items.isNotEmpty) {
+      await _planRepository.saveMany(items);
+    }
+  }
+
+  Future<void> deletePlan(String id) => _planRepository.deletePlan(id);
+
+  Future<String?> exportBackupJson() async {
+    if (_backupService == null) return null;
+    return _backupService.exportToJson(exportedAt: now);
+  }
+
+  Future<BackupRestoreSummary?> importBackupJson(String rawJson) async {
+    if (_backupService == null) return null;
+    final summary = await _backupService.importFromJson(rawJson);
+    _categories = await _categoryRepository.getAll(seedIfEmpty: false);
+    _plans = await _planRepository.getAllPlans();
+    notifyListeners();
+    return summary;
+  }
+}
+
+/// Manages AI draft preview state before user confirmation.
+class AiDraftController extends ChangeNotifier {
+  AiDraftController(this._engine);
+
+  final AiPlannerEngine _engine;
+  List<AiPlanDraft> _drafts = const [];
+  bool _isAnalyzing = false;
+
+  List<AiPlanDraft> get drafts => _drafts;
+  bool get isAnalyzing => _isAnalyzing;
+
+  Future<void> analyze({
+    required String rawText,
+    required List<PlanCategory> categories,
+    required String localeCode,
+  }) async {
+    if (rawText.trim().isEmpty) return;
+    _isAnalyzing = true;
+    notifyListeners();
+    try {
+      _drafts = await _engine.parse(
+        AiParseRequest(
+          rawText: rawText,
+          categories: categories,
+          now: DateTime.now(),
+          localeCode: localeCode,
+        ),
+      );
+    } finally {
+      _isAnalyzing = false;
+      notifyListeners();
+    }
+  }
+
+  void updateDraft(String tempId, AiPlanDraft updated) {
+    _drafts = _drafts.map((d) => d.tempId == tempId ? updated : d).toList();
+    notifyListeners();
+  }
+
+  void removeDraft(String tempId) {
+    _drafts = _drafts.where((d) => d.tempId != tempId).toList();
+    notifyListeners();
+  }
+
+  void clear() {
+    _drafts = const [];
+    notifyListeners();
+  }
+}

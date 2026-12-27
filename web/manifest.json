@@ -1,0 +1,35 @@
+{
+    "name": "PMP — Program Management Plan",
+    "short_name": "PMP",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#151921",
+    "theme_color": "#007AFF",
+    "description": "Offline-first personal planning PWA with Jalali/Gregorian calendars, 5-state task lifecycle, hashed PIN security, and modular offline AI.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
