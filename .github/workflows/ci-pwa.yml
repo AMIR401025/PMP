@@ -65,6 +65,26 @@ jobs:
       - name: Build Flutter Web PWA
         run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/"
 
+      - name: Generate Offline Precache Manifest
+        run: |
+          python3 - << 'EOF'
+          import json, os
+          root = "build/web"
+          files = ["./"]
+          for dirpath, _, filenames in os.walk(root):
+              for fn in sorted(filenames):
+                  if fn.endswith(".symbols") or fn in ("flutter_service_worker.js", ".last_build_id", "pmp_precache.json"):
+                      continue
+                  if "skwasm_heavy" in fn or "wimp" in fn or "experimental_webparagraph" in dirpath:
+                      continue
+                  rel = os.path.relpath(os.path.join(dirpath, fn), root).replace("\\", "/")
+                  files.append(rel)
+          manifest = {"version": os.environ["GITHUB_SHA"][:8], "files": files}
+          with open(os.path.join(root, "pmp_precache.json"), "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print(f"Precached {len(files)} files for offline PWA.")
+          EOF
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

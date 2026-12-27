@@ -84,6 +84,13 @@
         status.textContent = 'Load error: ' + e.message;
       }
     });
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('pmp_sw.js').catch(function (err) {
+          console.warn('PMP ServiceWorker registration failed:', err);
+        });
+      });
+    }
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
