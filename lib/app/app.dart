@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
@@ -11,6 +12,7 @@ import 'package:pmpp/app/screens/waiting_screen.dart';
 import 'package:pmpp/app/widgets/pin_lock_screen.dart';
 import 'package:pmpp/app/widgets/unified_capture_sheet.dart';
 import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
+import 'package:pmpp/core/platform/safe_area_insets.dart';
 import 'package:pmpp/core/storage/backup_service.dart';
 import 'package:pmpp/core/theme/app_theme.dart';
 import 'package:pmpp/modules/ai_planner/domain/ai_planner_engine.dart';
@@ -78,6 +80,31 @@ class PmppApp extends StatelessWidget {
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
             themeMode: settingsCtrl.settings.themeMode,
+            builder: (ctx, child) {
+              if (child == null) return const SizedBox.shrink();
+              final media = MediaQuery.of(ctx);
+              final webInsets = readPlatformSafeAreaInsets();
+              final topInset = math.max(media.padding.top, webInsets.top);
+              final bottomInset =
+                  math.max(media.padding.bottom, webInsets.bottom);
+              if (topInset == media.padding.top &&
+                  bottomInset == media.padding.bottom) {
+                return child;
+              }
+              return MediaQuery(
+                data: media.copyWith(
+                  padding: media.padding.copyWith(
+                    top: topInset,
+                    bottom: bottomInset,
+                  ),
+                  viewPadding: media.viewPadding.copyWith(
+                    top: math.max(media.viewPadding.top, topInset),
+                    bottom: math.max(media.viewPadding.bottom, bottomInset),
+                  ),
+                ),
+                child: child,
+              );
+            },
             home: const _SecurityGate(),
           );
         },

@@ -198,4 +198,39 @@ void main() {
     await planRepo.dispose();
     await catRepo.dispose();
   });
+
+  testWidgets(
+      'CupertinoTabBar keeps tab icons safely above iPhone XS 34px Home Indicator',
+      (tester) async {
+    final planRepo = _MemPlanRepo();
+    final catRepo = _MemCatRepo();
+    final settingsRepo = _MemSettingsRepo();
+    final securityRepo = _MemSecurityRepo();
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(375, 812),
+          padding: EdgeInsets.only(top: 44, bottom: 34),
+          viewPadding: EdgeInsets.only(top: 44, bottom: 34),
+        ),
+        child: PmppApp(
+          planRepository: planRepo,
+          categoryRepository: catRepo,
+          settingsRepository: settingsRepo,
+          securityRepository: securityRepo,
+          aiEngine: const OfflineAiPlannerEngine(),
+          clock: () => DateTime(2026, 12, 27, 10, 0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tabLabelBottom = tester.getBottomLeft(find.text('امروز').last).dy;
+    // Screen height is 812; Home Indicator occupies bottom 34px (y = 778..812)
+    expect(tabLabelBottom, lessThanOrEqualTo(778));
+
+    await planRepo.dispose();
+    await catRepo.dispose();
+  });
 }
