@@ -65,6 +65,7 @@ class AppTheme {
   static ThemeData light() {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Vazirmatn',
       brightness: Brightness.light,
       scaffoldBackgroundColor: lightBackground,
       colorScheme: const ColorScheme.light(
@@ -79,6 +80,9 @@ class AppTheme {
         primaryColor: lightAccent,
         scaffoldBackgroundColor: lightBackground,
         barBackgroundColor: Color(0xCCF3F1EC),
+        textTheme: CupertinoTextThemeData(
+          textStyle: TextStyle(fontFamily: 'Vazirmatn', color: lightText),
+        ),
       ),
       dividerColor: lightHairline,
       cardTheme: CardThemeData(
@@ -96,6 +100,7 @@ class AppTheme {
   static ThemeData dark() {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Vazirmatn',
       brightness: Brightness.dark,
       scaffoldBackgroundColor: darkBackground,
       colorScheme: const ColorScheme.dark(
@@ -110,6 +115,9 @@ class AppTheme {
         primaryColor: darkAccent,
         scaffoldBackgroundColor: darkBackground,
         barBackgroundColor: Color(0xCC151921),
+        textTheme: CupertinoTextThemeData(
+          textStyle: TextStyle(fontFamily: 'Vazirmatn', color: darkText),
+        ),
       ),
       dividerColor: darkHairline,
       cardTheme: CardThemeData(
