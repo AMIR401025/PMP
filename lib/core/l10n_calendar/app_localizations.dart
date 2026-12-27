@@ -68,19 +68,19 @@ class AppLocalizations {
   String get nextWeekShortcut => t('هفته آینده', 'Next Week');
 
   // AI Module
-  String get aiTabLabel => t('دستیار هوشمند', 'AI Planner');
-  String get manualTabLabel => t('ثبت دستی', 'Manual');
-  String get aiOfflineBadge => t('آفلاین و آنی', 'Offline & Instant');
+  String get aiTabLabel => t('ثبت هوشمند', 'Smart Capture');
+  String get manualTabLabel => t('فرم استاندارد', 'Standard Form');
+  String get aiOfflineBadge => t('موتور آفلاین و آنی', 'Instant Offline Engine');
   String get aiPreviewNotice => t(
-        'متن را تحلیل می‌کنیم؛ تا تأیید نهایی شما هیچ چیز ذخیره نمی‌شود.',
+        'جمله‌ات را تحلیل می‌کنیم؛ تا تأیید نهایی شما هیچ چیز ذخیره نمی‌شود.',
         'Analyzed locally. Nothing is saved until you confirm.',
       );
   String get aiInputHint => t(
         'مثلاً: فردا مطالعه فصل ۲ بازیابی اطلاعات، ضمناً برای رویداد منتظر جواب استادم',
         'e.g., Tomorrow study IR chapter 2, also waiting on advisor reply for event',
       );
-  String get aiAnalyzeBtn => t('ساخت پیش‌نمایش', 'Generate Preview');
-  String get confirmAndAdd => t('تأیید و ثبت', 'Confirm & Add');
+  String get aiAnalyzeBtn => t('تحلیل و پیش‌نمایش', 'Analyze & Preview');
+  String get confirmAndAdd => t('تأیید و ثبت', 'Confirm & Save');
 
   // Common actions
   String get save => t('ذخیره', 'Save');

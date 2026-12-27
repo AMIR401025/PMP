@@ -1,5 +1,6 @@
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:math' as math;
 
 import 'package:web/web.dart' as web;
 
@@ -23,7 +24,8 @@ PlatformSafeAreaInsets readPlatformSafeAreaInsets() {
   var bottom = _parsePx(style.getPropertyValue('--pmp-sab'));
 
   if (bottom <= 0 && _isNotchedIosStandalone()) {
-    bottom = 34.0;
+    final isLandscape = web.window.innerWidth > web.window.innerHeight;
+    bottom = isLandscape ? 21.0 : 34.0;
   }
 
   return PlatformSafeAreaInsets(top: top, bottom: bottom);
@@ -49,5 +51,7 @@ bool _isNotchedIosStandalone() {
       (web.window.navigator as JSObject).getProperty('standalone'.toJS) == true.toJS;
   if (!mediaStandalone && !navStandalone) return false;
 
-  return web.window.screen.height >= 812 || web.window.innerHeight >= 750;
+  final longestSide = math.max(web.window.screen.width, web.window.screen.height);
+  final longestViewport = math.max(web.window.innerWidth, web.window.innerHeight);
+  return longestSide >= 812 || longestViewport >= 750;
 }

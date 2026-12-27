@@ -315,8 +315,8 @@ class _TodayScreenState extends State<TodayScreen> {
                         const SizedBox(height: 12),
                         Text(
                           l10n.t(
-                            'برنامه‌ای در این نما نیست',
-                            'Nothing scheduled here yet',
+                            'امروز هنوز برنامه‌ای نداری',
+                            'No plans for today yet',
                           ),
                           style: TextStyle(
                             fontSize: 16,
@@ -327,8 +327,8 @@ class _TodayScreenState extends State<TodayScreen> {
                         const SizedBox(height: 6),
                         Text(
                           l10n.t(
-                            'با دکمه + در بالا یا پایین صفحه برنامه یا جمله هوشمند اضافه کن.',
-                            'Tap + to add manually or convert a sentence with AI.',
+                            'دکمه + را بزن تا سریع با هوش مصنوعی یا فرم برنامه ثبت کنی.',
+                            'Tap + to capture with Smart AI or the plan form.',
                           ),
                           textAlign: TextAlign.center,
                           style: TextStyle(

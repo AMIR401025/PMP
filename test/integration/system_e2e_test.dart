@@ -49,7 +49,7 @@ void main() {
         find.byType(TextField).first,
         'امروز مطالعه فصل ۳ بازیابی اطلاعات، ضمناً این هفته پروژه رزومه، همچنین برای رویداد منتظر جواب استادم',
       );
-      await tester.tap(find.text('ساخت پیش‌نمایش'));
+      await tester.tap(find.text('تحلیل و پیش‌نمایش'));
       await tester.pumpAndSettle();
 
       expect(find.text('تأیید و ثبت'), findsOneWidget);

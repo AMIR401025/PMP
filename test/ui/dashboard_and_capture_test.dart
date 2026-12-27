@@ -186,7 +186,7 @@ void main() {
       find.byType(TextField).first,
       'فردا مطالعه فصل ۲ بازیابی اطلاعات',
     );
-    await tester.tap(find.text('ساخت پیش‌نمایش'));
+    await tester.tap(find.text('تحلیل و پیش‌نمایش'));
     await tester.pumpAndSettle();
 
     expect(find.text('تأیید و ثبت'), findsOneWidget);
@@ -203,6 +203,15 @@ void main() {
     final saved = await planRepo.getAllPlans();
     expect(saved.length, 1);
     expect(saved.first.categoryId, 'cat_study');
+
+    // Re-open capture sheet and switch to Standard Form -> stays drawer-sized (<= 88% height)
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فرم استاندارد'));
+    await tester.pumpAndSettle();
+
+    final sheetRect = tester.getRect(find.byType(UnifiedCaptureSheet));
+    expect(sheetRect.top, greaterThan(50));
 
     await planRepo.dispose();
     await catRepo.dispose();

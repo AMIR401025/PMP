@@ -341,7 +341,7 @@ class SettingsScreen extends StatelessWidget {
 
               // Appearance (Balanced Apple Themes)
               AppleGroupedSection(
-                header: l10n.t('پوسته ظاهری متعادل', 'Balanced Appearance'),
+                header: l10n.t('ظاهر و رنگ‌نما', 'Appearance'),
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -352,15 +352,15 @@ class SettingsScreen extends StatelessWidget {
                         children: {
                           ThemeMode.system: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Text(l10n.t('سیستم', 'System')),
+                            child: Text(l10n.t('هماهنگ با گوشی', 'System')),
                           ),
                           ThemeMode.light: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Text(l10n.t('روشن ملایم', 'Warm Light')),
+                            child: Text(l10n.t('روشن کاغذی', 'Warm Light')),
                           ),
                           ThemeMode.dark: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 7),
-                            child: Text(l10n.t('تاریک نرم', 'Soft Dark')),
+                            child: Text(l10n.t('تاریک شبانه', 'Soft Dark')),
                           ),
                         },
                         onValueChanged: (v) {

@@ -41,7 +41,9 @@ class UnifiedCaptureSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      useSafeArea: true,
+      enableDrag: true,
+      isDismissible: true,
+      useSafeArea: false,
       backgroundColor: Colors.transparent,
       builder: (_) => UnifiedCaptureSheet(
         existing: existing,
@@ -200,95 +202,110 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
     final ai = context.watch<AiDraftController>();
     final effectiveCategoryId = _categoryId ??
         (planning.categories.isNotEmpty ? planning.categories.first.id : null);
+    final media = MediaQuery.of(context);
+    final maxSheetHeight = media.size.height * 0.86;
+    final bottomInset = media.viewInsets.bottom + media.padding.bottom;
 
     return Container(
+      constraints: BoxConstraints(maxHeight: maxSheetHeight),
       decoration: BoxDecoration(
         color: AppTheme.background(b),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 10,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.hairline(b),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            // Top Apple sheet header bar
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Pinned iOS sheet grabber, header, and segmented bar (always draggable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(l10n.cancel),
-                ),
-                Text(
-                  widget.existing == null
-                      ? l10n.t('برنامه جدید', 'New Plan')
-                      : l10n.t('ویرایش برنامه', 'Edit Plan'),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryText(b),
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppTheme.hairline(b),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-                if (_activeTab == 1)
-                  CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: _saveManual,
-                    child: Text(
-                      l10n.save,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(l10n.cancel),
                     ),
-                  )
-                else
-                  const SizedBox(width: 48),
+                    Text(
+                      widget.existing == null
+                          ? l10n.t('افزودن برنامه', 'New Plan')
+                          : l10n.t('ویرایش برنامه', 'Edit Plan'),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primaryText(b),
+                      ),
+                    ),
+                    if (_activeTab == 1)
+                      CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: _saveManual,
+                        child: Text(
+                          l10n.save,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 48),
+                  ],
+                ),
+                if (widget.existing == null) ...[
+                  const SizedBox(height: 8),
+                  CupertinoSlidingSegmentedControl<int>(
+                    groupValue: _activeTab,
+                    children: {
+                      0: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Text(l10n.aiTabLabel),
+                      ),
+                      1: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Text(l10n.manualTabLabel),
+                      ),
+                    },
+                    onValueChanged: (v) {
+                      if (v != null) {
+                        FocusScope.of(context).unfocus();
+                        setState(() => _activeTab = v);
+                      }
+                    },
+                  ),
+                ],
               ],
             ),
-
-            if (widget.existing == null) ...[
-              const SizedBox(height: 8),
-              CupertinoSlidingSegmentedControl<int>(
-                groupValue: _activeTab,
-                children: {
-                  0: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Text(l10n.aiTabLabel),
-                  ),
-                  1: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Text(l10n.manualTabLabel),
-                  ),
-                },
-                onValueChanged: (v) {
-                  if (v != null) setState(() => _activeTab = v);
-                },
-              ),
-            ],
-            const SizedBox(height: 14),
-
-            if (_activeTab == 0)
-              _buildAiTab(context, l10n, b, planning, ai)
-            else
-              _buildManualTab(context, l10n, b, planning, effectiveCategoryId),
-          ],
-        ),
+          ),
+          Divider(height: 0.6, thickness: 0.6, color: AppTheme.hairline(b)),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, bottomInset + 20),
+              child: _activeTab == 0
+                  ? _buildAiTab(context, l10n, b, planning, ai)
+                  : _buildManualTab(
+                      context,
+                      l10n,
+                      b,
+                      planning,
+                      effectiveCategoryId,
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -392,7 +409,6 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               child: TextField(
                 controller: _titleController,
-                autofocus: widget.existing == null,
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   hintText: l10n.t('عنوان برنامه...', 'Plan title...'),
