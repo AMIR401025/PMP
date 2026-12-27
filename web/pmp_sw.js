@@ -5,7 +5,8 @@ const FALLBACK_VERSION = 'v1';
 
 async function loadPrecacheManifest() {
   try {
-    const res = await fetch('pmp_precache.json', { cache: 'no-store' });
+    const manifestUrl = new URL('pmp_precache.json', self.location.href).href;
+    const res = await fetch(manifestUrl, { cache: 'no-store' });
     if (!res.ok) return null;
     return await res.json();
   } catch (_) {
@@ -28,10 +29,10 @@ self.addEventListener('install', (event) => {
       await Promise.all(
         files.map(async (file) => {
           try {
-            const req = new Request(file, { cache: 'reload' });
-            const res = await fetch(req);
+            const fullUrl = new URL(file, self.location.href).href;
+            const res = await fetch(fullUrl, { cache: 'reload' });
             if (res && res.ok) {
-              await cache.put(req, res);
+              await cache.put(fullUrl, res);
             }
           } catch (_) {
             // Skip individual optional asset fetch failure during install
@@ -69,7 +70,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     (async () => {
-      const cached = await caches.match(req, { ignoreSearch: true });
+      const cached = await caches.match(req.url, { ignoreSearch: true });
       if (cached) return cached;
 
       try {
@@ -78,12 +79,13 @@ self.addEventListener('fetch', (event) => {
           const keys = await caches.keys();
           const activeKey = keys.find((k) => k.startsWith(CACHE_PREFIX)) || `${CACHE_PREFIX}${FALLBACK_VERSION}`;
           const cache = await caches.open(activeKey);
-          cache.put(req, networkRes.clone());
+          cache.put(req.url, networkRes.clone());
         }
         return networkRes;
       } catch (_) {
         if (req.mode === 'navigate') {
-          const fallback = await caches.match('index.html', { ignoreSearch: true });
+          const indexUrl = new URL('index.html', self.location.href).href;
+          const fallback = await caches.match(indexUrl, { ignoreSearch: true });
           if (fallback) return fallback;
         }
         return new Response('Offline', { status: 503, statusText: 'Offline' });
