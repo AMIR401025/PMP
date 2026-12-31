@@ -53,10 +53,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('تأیید و ثبت'), findsOneWidget);
-      await tester.drag(
-        find.byType(SingleChildScrollView).last,
-        const Offset(0, -600),
-      );
+      await tester.ensureVisible(find.text('تأیید و ثبت'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('تأیید و ثبت'));
 

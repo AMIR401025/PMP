@@ -81,6 +81,7 @@ void main() {
         horizon: PlanHorizon.daily,
         categoryId: 'cat_study',
         targetDate: DateTime(2026, 12, 27),
+        reminderAt: DateTime(2026, 12, 27, 9, 0), // due before 10:00
         subtasks: const [SubTask(id: 's1', title: 'خلاصه‌نویسی')],
         createdAt: now,
         updatedAt: now,
@@ -170,6 +171,14 @@ void main() {
     // Shamsi date header + today plans + auto-rolled unfinished (todo & waiting)
     // while past done & cancelled stay on yesterday and are not moved to Today.
     expect(find.textContaining('۶ دی ۱۴۰۵'), findsOneWidget);
+    // Due alert shows with a Dismiss ('بستن') button and disappears when tapped
+    expect(find.text('مطالعه فصل ۱ بازیابی اطلاعات'), findsAtLeastNWidgets(1));
+    expect(find.byKey(const Key('dismiss_all_alerts_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dismiss_all_alerts_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dismiss_all_alerts_btn')), findsNothing);
+    expect(planningCtrl.dueAlerts, isEmpty);
+
     expect(find.text('مطالعه فصل ۱ بازیابی اطلاعات'), findsOneWidget);
     expect(find.text('پیاده‌سازی API پروژه'), findsOneWidget);
     expect(find.text('مرور مقاله دیروز'), findsOneWidget);

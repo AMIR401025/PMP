@@ -149,11 +149,18 @@ class OfflineAiPlannerEngine implements AiPlannerEngine {
       status = PlanStatus.inProgress;
     }
 
-    // 4. Inline subtask extraction (e.g., "title (step1 + step2)" or "steps: a - b")
+    // 4. Reminder / Time detection (Persian & English)
+    final reminderAt = _extractReminderAt(
+      clause,
+      targetDate: targetDate,
+      now: now,
+    );
+
+    // 5. Inline subtask extraction (e.g., "title (step1 + step2)" or "steps: a - b")
     final extracted = _extractSubtasks(clause);
     final cleanTitle = _cleanTitle(extracted.mainClause);
 
-    // 5. Category inference (matches custom category names first, then domain cues)
+    // 6. Category inference (matches custom category names first, then domain cues)
     final categoryId = _inferCategoryId(lower, categories);
 
     return AiPlanDraft(
@@ -164,6 +171,7 @@ class OfflineAiPlannerEngine implements AiPlannerEngine {
       status: status,
       priority: priority,
       targetDate: targetDate,
+      reminderAt: reminderAt,
       waitingFor: waitingFor,
       followUpAt: followUpAt,
       recurrence: recurrence,
@@ -297,6 +305,106 @@ class OfflineAiPlannerEngine implements AiPlannerEngine {
       result = result.replaceFirst(pattern, '');
     }
     return result.trim();
+  }
+
+  DateTime? _extractReminderAt(
+    String clause, {
+    required DateTime targetDate,
+    required DateTime now,
+  }) {
+    final ascii = _toAsciiDigits(clause).toLowerCase();
+    final hasReminderCue = _containsAny(ascii, [
+      'یادآور',
+      'یاداوری',
+      'یادآوری',
+      'نوتیف',
+      'هشدار',
+      'خبرم کن',
+      'remind',
+      'notify',
+      'alarm',
+    ]);
+
+    // Match Persian "ساعت 18:30", "ساعت 5 عصر", "ساعت 21 و نیم", or English "at 5:30 pm"
+    final faTimeMatch = RegExp(
+      r'ساعت\s*(\d{1,2})(?::(\d{2}))?(?:\s*و\s*نیم)?(?:\s*(صبح|ظهر|عصر|بعدازظهر|شب))?',
+    ).firstMatch(ascii);
+    final enTimeMatch = RegExp(
+      r'\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b',
+    ).firstMatch(ascii);
+
+    int? hour;
+    int minute = 0;
+
+    if (faTimeMatch != null) {
+      hour = int.tryParse(faTimeMatch.group(1) ?? '');
+      if (faTimeMatch.group(2) != null) {
+        minute = int.tryParse(faTimeMatch.group(2)!) ?? 0;
+      } else if (faTimeMatch.group(0)!.contains('نیم')) {
+        minute = 30;
+      }
+      final period = faTimeMatch.group(3);
+      if (hour != null) {
+        if ((period == 'عصر' || period == 'بعدازظهر' || period == 'شب') &&
+            hour >= 1 &&
+            hour <= 11) {
+          hour += 12;
+        } else if (period == 'ظهر' && hour >= 1 && hour <= 11) {
+          hour += 12;
+        }
+      }
+    } else if (enTimeMatch != null) {
+      hour = int.tryParse(enTimeMatch.group(1) ?? '');
+      if (enTimeMatch.group(2) != null) {
+        minute = int.tryParse(enTimeMatch.group(2)!) ?? 0;
+      }
+      final mer = enTimeMatch.group(3);
+      if (hour != null) {
+        if (mer == 'pm' && hour >= 1 && hour <= 11) {
+          hour += 12;
+        } else if (mer == 'am' && hour == 12) {
+          hour = 0;
+        }
+      }
+    }
+
+    if (hour != null && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      return DateTime(
+        targetDate.year,
+        targetDate.month,
+        targetDate.day,
+        hour,
+        minute,
+      );
+    }
+
+    if (hasReminderCue) {
+      final defaultSlot = DateTime(
+        targetDate.year,
+        targetDate.month,
+        targetDate.day,
+        9,
+        0,
+      );
+      if (AppDateFormatter.isSameLocalDay(targetDate, now) &&
+          !defaultSlot.isAfter(now)) {
+        final soon = now.add(const Duration(hours: 1));
+        return DateTime(soon.year, soon.month, soon.day, soon.hour, soon.minute);
+      }
+      return defaultSlot;
+    }
+
+    return null;
+  }
+
+  String _toAsciiDigits(String input) {
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    var out = input;
+    for (var i = 0; i < 10; i++) {
+      out = out.replaceAll(fa[i], '$i').replaceAll(ar[i], '$i');
+    }
+    return out;
   }
 
   bool _containsAny(String haystack, List<String> needles) {

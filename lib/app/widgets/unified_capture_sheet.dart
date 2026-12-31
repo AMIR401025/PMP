@@ -687,11 +687,30 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
               dense: true,
               leading: const Icon(CupertinoIcons.bell, size: 18),
               title: Text(l10n.t('زمان یادآور', 'Reminder time')),
-              trailing: Text(
-                _reminderAt == null
-                    ? l10n.t('تنظیم نشده', 'None')
-                    : AppDateFormatter.formatDateTime(_reminderAt!, l10n.lang),
-                style: TextStyle(color: AppTheme.accent(b)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _reminderAt == null
+                        ? l10n.t('تنظیم نشده', 'None')
+                        : AppDateFormatter.formatDateTime(
+                            _reminderAt!,
+                            l10n.lang,
+                          ),
+                    style: TextStyle(color: AppTheme.accent(b)),
+                  ),
+                  if (_reminderAt != null) ...[
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      onTap: () => setState(() => _reminderAt = null),
+                      child: Icon(
+                        CupertinoIcons.xmark_circle_fill,
+                        size: 16,
+                        color: AppTheme.secondaryText(b),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               onTap: () async {
                 final picked = await AppleDatePickerSheet.show(
@@ -962,6 +981,47 @@ class _AiDraftCard extends StatelessWidget {
                       onUpdate(draft.copyWith(targetDate: picked));
                     }
                   },
+                ),
+              ActionChip(
+                avatar: Icon(
+                  CupertinoIcons.bell,
+                  size: 14,
+                  color: draft.reminderAt != null
+                      ? AppTheme.accent(b)
+                      : AppTheme.secondaryText(b),
+                ),
+                label: Text(
+                  draft.reminderAt == null
+                      ? l10n.t('افزودن یادآور', '+ Reminder')
+                      : AppDateFormatter.formatDateTime(
+                          draft.reminderAt!,
+                          l10n.lang,
+                        ),
+                ),
+                onPressed: () async {
+                  final picked = await AppleDatePickerSheet.show(
+                    context,
+                    initialDate: draft.reminderAt ??
+                        (draft.targetDate ?? DateTime.now())
+                            .add(const Duration(hours: 1)),
+                    includeTime: true,
+                  );
+                  if (picked != null) {
+                    onUpdate(draft.copyWith(reminderAt: picked));
+                  }
+                },
+              ),
+              if (draft.reminderAt != null)
+                IconButton(
+                  tooltip: l10n.t('حذف یادآور', 'Clear reminder'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    CupertinoIcons.xmark_circle_fill,
+                    size: 16,
+                    color: AppTheme.secondaryText(b),
+                  ),
+                  onPressed: () =>
+                      onUpdate(draft.copyWith(clearReminderAt: true)),
                 ),
             ],
           ),

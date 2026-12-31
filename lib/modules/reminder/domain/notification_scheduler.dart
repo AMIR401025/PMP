@@ -6,7 +6,7 @@ abstract class NotificationScheduler {
 
   Future<void> init();
 
-  Future<bool> requestPermissions();
+  Future<bool> requestPermissions({bool includeExactAlarm = true});
 
   Future<bool> areNotificationsEnabled();
 
@@ -30,7 +30,8 @@ class NoOpNotificationScheduler implements NotificationScheduler {
   Future<void> init() async {}
 
   @override
-  Future<bool> requestPermissions() async => false;
+  Future<bool> requestPermissions({bool includeExactAlarm = true}) async =>
+      false;
 
   @override
   Future<bool> areNotificationsEnabled() async => false;

@@ -28,6 +28,7 @@ class AiPlanDraft {
     this.status = PlanStatus.todo,
     this.priority = PlanPriority.medium,
     this.targetDate,
+    this.reminderAt,
     this.waitingFor,
     this.followUpAt,
     this.recurrence = PlanRecurrence.none,
@@ -42,6 +43,7 @@ class AiPlanDraft {
   final PlanStatus status;
   final PlanPriority priority;
   final DateTime? targetDate;
+  final DateTime? reminderAt;
   final String? waitingFor;
   final DateTime? followUpAt;
   final PlanRecurrence recurrence;
@@ -57,6 +59,8 @@ class AiPlanDraft {
     PlanStatus? status,
     PlanPriority? priority,
     DateTime? targetDate,
+    DateTime? reminderAt,
+    bool clearReminderAt = false,
     String? waitingFor,
     DateTime? followUpAt,
     PlanRecurrence? recurrence,
@@ -71,6 +75,7 @@ class AiPlanDraft {
       status: status ?? this.status,
       priority: priority ?? this.priority,
       targetDate: targetDate ?? this.targetDate,
+      reminderAt: clearReminderAt ? null : (reminderAt ?? this.reminderAt),
       waitingFor: waitingFor ?? this.waitingFor,
       followUpAt: followUpAt ?? this.followUpAt,
       recurrence: recurrence ?? this.recurrence,

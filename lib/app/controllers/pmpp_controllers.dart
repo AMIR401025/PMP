@@ -228,12 +228,42 @@ class PlanningController extends ChangeNotifier {
   Future<void> sendTestNotification(String lang) =>
       _notificationScheduler.showInstantTestNotification(lang: lang);
 
-  Future<void> _syncNotifications() async {
+  Future<void> _syncNotifications() => _syncNotificationsWith(_plans);
+
+  Future<void> _syncNotificationsWith(List<PlanItem> sourcePlans) async {
     await _notificationScheduler.syncPlanNotifications(
-      _plans,
+      sourcePlans,
       lang: _notificationLocale,
       now: now,
     );
+  }
+
+  Future<void> dismissReminderAlert(ReminderAlert alert) async {
+    final ts = now;
+    final updated = alert.kind == ReminderAlertKind.reminderDue
+        ? alert.item.copyWith(clearReminderAt: true, updatedAt: ts)
+        : alert.item.copyWith(clearFollowUpAt: true, updatedAt: ts);
+    _plans = _plans.map((p) => p.id == updated.id ? updated : p).toList();
+    notifyListeners();
+    await _planRepository.upsertPlan(updated);
+    await _syncNotifications();
+  }
+
+  Future<void> dismissAllAlerts() async {
+    final alerts = dueAlerts;
+    if (alerts.isEmpty) return;
+    final ts = now;
+    final updatesById = <String, PlanItem>{};
+    for (final a in alerts) {
+      final base = updatesById[a.item.id] ?? a.item;
+      updatesById[a.item.id] = a.kind == ReminderAlertKind.reminderDue
+          ? base.copyWith(clearReminderAt: true, updatedAt: ts)
+          : base.copyWith(clearFollowUpAt: true, updatedAt: ts);
+    }
+    _plans = _plans.map((p) => updatesById[p.id] ?? p).toList();
+    notifyListeners();
+    await _planRepository.saveMany(updatesById.values.toList());
+    await _syncNotifications();
   }
 
   void resetToToday() {
@@ -384,10 +414,21 @@ class PlanningController extends ChangeNotifier {
     if (status == PlanStatus.done && _analyticsRepository != null) {
       await _analyticsRepository.recordCompletion(item, ts);
     }
+    if (item.reminderAt != null || item.followUpAt != null) {
+      await _notificationScheduler.requestPermissions(includeExactAlarm: false);
+    }
+    final nextPlans = [..._plans.where((p) => p.id != item.id), item];
+    await _syncNotificationsWith(nextPlans);
   }
 
   Future<void> updatePlan(PlanItem item) async {
-    await _planRepository.upsertPlan(item.copyWith(updatedAt: now));
+    final updated = item.copyWith(updatedAt: now);
+    await _planRepository.upsertPlan(updated);
+    if (updated.reminderAt != null || updated.followUpAt != null) {
+      await _notificationScheduler.requestPermissions(includeExactAlarm: false);
+    }
+    final nextPlans = _plans.map((p) => p.id == updated.id ? updated : p).toList();
+    await _syncNotificationsWith(nextPlans);
   }
 
   Future<void> updateProgressQuick(PlanItem item, int nextProgress) async {
@@ -546,6 +587,7 @@ class PlanningController extends ChangeNotifier {
           waitingFor: d.waitingFor,
           followUpAt: d.followUpAt,
           targetDate: d.targetDate ?? _selectedDay,
+          reminderAt: d.reminderAt,
           recurrence: d.recurrence,
           sortOrder: _plans.length + i,
           createdAt: ts,
@@ -555,6 +597,16 @@ class PlanningController extends ChangeNotifier {
     }
     if (items.isNotEmpty) {
       await _planRepository.saveMany(items);
+      if (items.any((p) => p.reminderAt != null || p.followUpAt != null)) {
+        await _notificationScheduler.requestPermissions(
+          includeExactAlarm: false,
+        );
+      }
+      final newIds = items.map((e) => e.id).toSet();
+      await _syncNotificationsWith([
+        ..._plans.where((p) => !newIds.contains(p.id)),
+        ...items,
+      ]);
     }
   }
 

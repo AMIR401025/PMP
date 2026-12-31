@@ -80,6 +80,23 @@ void main() {
       expect(drafts[1].horizon, PlanHorizon.shortTerm);
     });
 
+    test('extracts reminderAt from Persian and English time and reminder cues',
+        () async {
+      final drafts = await engine.parse(
+        AiParseRequest(
+          rawText:
+              'فردا ساعت ۱۸:۳۰ یادآور تماس با استاد، also tomorrow remind me at 5 pm review slides',
+          categories: PlanCategory.defaults,
+          now: now,
+          localeCode: 'fa',
+        ),
+      );
+
+      expect(drafts.length, 2);
+      expect(drafts[0].reminderAt, DateTime(2026, 12, 28, 18, 30));
+      expect(drafts[1].reminderAt, DateTime(2026, 12, 28, 17, 0));
+    });
+
     test('runs offline in under 50ms with zero blocking overhead', () async {
       final sw = Stopwatch()..start();
       await engine.parse(

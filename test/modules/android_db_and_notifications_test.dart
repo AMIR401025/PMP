@@ -36,7 +36,7 @@ class _SpyNotificationScheduler implements NotificationScheduler {
   Future<bool> areNotificationsEnabled() async => true;
 
   @override
-  Future<bool> requestPermissions() async {
+  Future<bool> requestPermissions({bool includeExactAlarm = true}) async {
     permissionRequests++;
     return true;
   }
@@ -200,10 +200,19 @@ void main() {
       expect(spy.lastLang, 'en');
 
       expect(await ctrl.requestNotificationPermissions(), isTrue);
-      expect(spy.permissionRequests, 1);
+      expect(spy.permissionRequests, 2); // 1 from createPlan with reminder + 1 explicit
 
       await ctrl.sendTestNotification('fa');
       expect(spy.testNotifications, 1);
+
+      // Dismissing an active due reminder clears reminderAt and re-syncs
+      await ctrl.createPlan(
+        title: 'Due alert check',
+        reminderAt: now.subtract(const Duration(minutes: 5)),
+      );
+      expect(ctrl.dueAlerts.length, 1);
+      await ctrl.dismissReminderAlert(ctrl.dueAlerts.first);
+      expect(ctrl.dueAlerts, isEmpty);
 
       ctrl.dispose();
       await db.close();

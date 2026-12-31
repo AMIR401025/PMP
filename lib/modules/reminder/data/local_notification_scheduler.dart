@@ -76,15 +76,24 @@ class LocalNotificationScheduler implements NotificationScheduler {
   }
 
   @override
-  Future<bool> requestPermissions() async {
+  Future<bool> requestPermissions({bool includeExactAlarm = true}) async {
     if (!isSupported) return false;
     await init();
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin == null) return false;
-    final notifOk =
-        await androidPlugin.requestNotificationsPermission() ?? false;
-    await androidPlugin.requestExactAlarmsPermission();
+    var notifOk = await androidPlugin.areNotificationsEnabled() ?? false;
+    if (!notifOk) {
+      notifOk =
+          await androidPlugin.requestNotificationsPermission() ?? false;
+    }
+    if (includeExactAlarm) {
+      final canExact =
+          await androidPlugin.canScheduleExactNotifications() ?? false;
+      if (!canExact) {
+        await androidPlugin.requestExactAlarmsPermission();
+      }
+    }
     return notifOk;
   }
 

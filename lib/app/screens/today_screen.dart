@@ -10,6 +10,7 @@ import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
 import 'package:pmpp/core/theme/app_theme.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_item.dart';
+import 'package:pmpp/modules/reminder/domain/reminder_detector.dart';
 import 'package:provider/provider.dart';
 
 /// Apple HIG "Today" screen with real calendar day navigation (Shamsi/Gregorian),
@@ -225,27 +226,107 @@ class _TodayScreenState extends State<TodayScreen> {
                         width: 0.6,
                       ),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          CupertinoIcons.bell_fill,
-                          size: 18,
-                          color: AppTheme.statusWaiting,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            AppDateFormatter.localizeDigits(
-                              l10n.t(
-                                '${alerts.length} یادآور یا پیگیریِ منتظر پاسخ موعدش رسیده است',
-                                '${alerts.length} reminder or follow-up alert(s) due',
-                              ),
-                              l10n.lang,
+                        Row(
+                          children: [
+                            const Icon(
+                              CupertinoIcons.bell_fill,
+                              size: 18,
+                              color: AppTheme.statusWaiting,
                             ),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryText(b),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                AppDateFormatter.localizeDigits(
+                                  l10n.t(
+                                    '${alerts.length} یادآور سررسیدشده',
+                                    '${alerts.length} due reminder(s)',
+                                  ),
+                                  l10n.lang,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.primaryText(b),
+                                ),
+                              ),
+                            ),
+                            CupertinoButton(
+                              key: const Key('dismiss_all_alerts_btn'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              minimumSize: const Size(24, 24),
+                              onPressed: controller.dismissAllAlerts,
+                              child: Text(
+                                alerts.length > 1
+                                    ? l10n.t('بستن همه', 'Dismiss all')
+                                    : l10n.t('بستن', 'Dismiss'),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.statusWaiting,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ...alerts.map(
+                          (alert) => Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () => widget.onEditPlan(alert.item),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          alert.item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.primaryText(b),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${alert.kind == ReminderAlertKind.followUpDue ? l10n.t('پیگیری', 'Follow-up') : l10n.t('یادآور', 'Reminder')} • ${AppDateFormatter.formatDateTime(alert.scheduledAt, l10n.lang)}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.secondaryText(b),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (alerts.length > 1)
+                                  CupertinoButton(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    minimumSize: const Size(24, 24),
+                                    onPressed: () =>
+                                        controller.dismissReminderAlert(alert),
+                                    child: Text(
+                                      l10n.t('بستن', 'Dismiss'),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.statusWaiting,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ),
