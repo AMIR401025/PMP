@@ -16,7 +16,7 @@ import 'package:uuid/uuid.dart';
 
 /// Unified Apple iOS Modal Sheet providing both:
 /// - Tab 0: Dedicated Offline AI Sentence-to-Plan Preview -> Confirm
-/// - Tab 1: Full Manual Plan Editor with 100% Jalali Date Picker
+/// - Tab 1: Standard Plan Form with priority, 100% Jalali Date Picker, and keyboard-safe scroll
 class UnifiedCaptureSheet extends StatefulWidget {
   const UnifiedCaptureSheet({
     super.key,
@@ -60,19 +60,23 @@ class UnifiedCaptureSheet extends StatefulWidget {
 
 class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
   final _uuid = const Uuid();
-  late int _activeTab; // 0 = AI, 1 = Manual
+  late int _activeTab; // 0 = AI, 1 = Standard Form
 
-  // AI state
   final _aiInputController = TextEditingController();
-
-  // Manual form state
   late final TextEditingController _titleController;
   late final TextEditingController _notesController;
   late final TextEditingController _waitingForController;
   late final TextEditingController _subtaskController;
 
+  final _aiFocus = FocusNode();
+  final _titleFocus = FocusNode();
+  final _notesFocus = FocusNode();
+  final _waitingFocus = FocusNode();
+  final _subtaskFocus = FocusNode();
+
   late PlanHorizon _horizon;
   late PlanStatus _status;
+  late PlanPriority _priority;
   late PlanRecurrence _recurrence;
   late int _progress;
   String? _categoryId;
@@ -95,6 +99,7 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
 
     _horizon = e?.horizon ?? widget.initialHorizon;
     _status = e?.status ?? PlanStatus.todo;
+    _priority = e?.priority ?? PlanPriority.medium;
     _recurrence = e?.recurrence ?? PlanRecurrence.none;
     _progress = e?.progress ?? 0;
     _categoryId = e?.categoryId;
@@ -103,10 +108,41 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
     _reminderAt = e?.reminderAt;
     _followUpAt = e?.followUpAt;
     _subtasks = List<SubTask>.from(e?.subtasks ?? const []);
+
+    for (final node in [
+      _aiFocus,
+      _titleFocus,
+      _notesFocus,
+      _waitingFocus,
+      _subtaskFocus,
+    ]) {
+      node.addListener(() => _scrollFocusedFieldIntoView(node));
+    }
+  }
+
+  void _scrollFocusedFieldIntoView(FocusNode node) {
+    if (!node.hasFocus) return;
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      final ctx = node.context;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.25,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
   void dispose() {
+    _aiFocus.dispose();
+    _titleFocus.dispose();
+    _notesFocus.dispose();
+    _waitingFocus.dispose();
+    _subtaskFocus.dispose();
     _aiInputController.dispose();
     _titleController.dispose();
     _notesController.dispose();
@@ -129,6 +165,7 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
         horizon: _horizon,
         categoryId: _categoryId,
         status: _status,
+        priority: _priority,
         progress: _progress,
         parentId: _parentId,
         subtasks: _subtasks,
@@ -147,6 +184,7 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
           categoryId: _categoryId,
           clearCategoryId: _categoryId == null,
           status: _status,
+          priority: _priority,
           progress: _status == PlanStatus.done ? 100 : _progress,
           parentId: _parentId,
           clearParentId: _parentId == null,
@@ -170,6 +208,7 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
     final planning = context.read<PlanningController>();
     final ai = context.read<AiDraftController>();
     final l10n = AppLocalizations.of(context);
+    FocusScope.of(context).unfocus();
     await ai.analyze(
       rawText: _aiInputController.text,
       categories: planning.categories,
@@ -203,109 +242,136 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
     final effectiveCategoryId = _categoryId ??
         (planning.categories.isNotEmpty ? planning.categories.first.id : null);
     final media = MediaQuery.of(context);
-    final maxSheetHeight = media.size.height * 0.86;
-    final bottomInset = media.viewInsets.bottom + media.padding.bottom;
+    final keyboardInset = media.viewInsets.bottom;
+    final maxSheetHeight = (media.size.height - keyboardInset) * 0.88;
 
-    return Container(
-      constraints: BoxConstraints(maxHeight: maxSheetHeight),
-      decoration: BoxDecoration(
-        color: AppTheme.background(b),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Pinned iOS sheet grabber, header, and segmented bar (always draggable)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.hairline(b),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    CupertinoButton(
-                      padding: EdgeInsets.zero,
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l10n.cancel),
-                    ),
-                    Text(
-                      widget.existing == null
-                          ? l10n.t('افزودن برنامه', 'New Plan')
-                          : l10n.t('ویرایش برنامه', 'Edit Plan'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.primaryText(b),
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: Container(
+        key: const Key('capture_sheet_surface'),
+        constraints: BoxConstraints(
+          maxHeight: maxSheetHeight.clamp(280.0, media.size.height * 0.88),
+        ),
+        decoration: BoxDecoration(
+          color: AppTheme.background(b),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Pinned grabber, header, and segmented switch
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.hairline(b),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    if (_activeTab == 1)
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       CupertinoButton(
                         padding: EdgeInsets.zero,
-                        onPressed: _saveManual,
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(l10n.cancel),
+                      ),
+                      Expanded(
                         child: Text(
-                          l10n.save,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          widget.existing == null
+                              ? l10n.t('افزودن برنامه', 'New Plan')
+                              : l10n.t('ویرایش برنامه', 'Edit Plan'),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryText(b),
+                          ),
                         ),
-                      )
-                    else
-                      const SizedBox(width: 48),
-                  ],
-                ),
-                if (widget.existing == null) ...[
-                  const SizedBox(height: 8),
-                  CupertinoSlidingSegmentedControl<int>(
-                    groupValue: _activeTab,
-                    children: {
-                      0: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        child: Text(l10n.aiTabLabel),
                       ),
-                      1: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        child: Text(l10n.manualTabLabel),
-                      ),
-                    },
-                    onValueChanged: (v) {
-                      if (v != null) {
-                        FocusScope.of(context).unfocus();
-                        setState(() => _activeTab = v);
-                      }
-                    },
+                      if (_activeTab == 1)
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          onPressed: _saveManual,
+                          child: Text(
+                            l10n.save,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        )
+                      else if (ai.drafts.isNotEmpty)
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          onPressed: _confirmAiDrafts,
+                          child: Text(
+                            l10n.t('ثبت', 'Add'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 48),
+                    ],
                   ),
-                ],
-              ],
-            ),
-          ),
-          Divider(height: 0.6, thickness: 0.6, color: AppTheme.hairline(b)),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, bottomInset + 20),
-              child: _activeTab == 0
-                  ? _buildAiTab(context, l10n, b, planning, ai)
-                  : _buildManualTab(
-                      context,
-                      l10n,
-                      b,
-                      planning,
-                      effectiveCategoryId,
+                  if (widget.existing == null) ...[
+                    const SizedBox(height: 8),
+                    CupertinoSlidingSegmentedControl<int>(
+                      groupValue: _activeTab,
+                      children: {
+                        0: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Text(l10n.aiTabLabel),
+                        ),
+                        1: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Text(l10n.manualTabLabel),
+                        ),
+                      },
+                      onValueChanged: (v) {
+                        if (v != null) {
+                          FocusScope.of(context).unfocus();
+                          setState(() => _activeTab = v);
+                        }
+                      },
                     ),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ],
+            Divider(height: 0.6, thickness: 0.6, color: AppTheme.hairline(b)),
+            Flexible(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  media.padding.bottom + 24,
+                ),
+                child: _activeTab == 0
+                    ? _buildAiTab(context, l10n, b, planning, ai)
+                    : _buildManualTab(
+                        context,
+                        l10n,
+                        b,
+                        planning,
+                        effectiveCategoryId,
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -349,6 +415,8 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: TextField(
             controller: _aiInputController,
+            focusNode: _aiFocus,
+            scrollPadding: const EdgeInsets.only(bottom: 140),
             maxLines: 3,
             decoration: InputDecoration(
               border: InputBorder.none,
@@ -409,6 +477,8 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               child: TextField(
                 controller: _titleController,
+                focusNode: _titleFocus,
+                scrollPadding: const EdgeInsets.only(bottom: 140),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   hintText: l10n.t('عنوان برنامه...', 'Plan title...'),
@@ -419,6 +489,8 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               child: TextField(
                 controller: _notesController,
+                focusNode: _notesFocus,
+                scrollPadding: const EdgeInsets.only(bottom: 140),
                 maxLines: 2,
                 decoration: InputDecoration(
                   border: InputBorder.none,
@@ -427,6 +499,31 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 14),
+
+        // Priority selector
+        Text(
+          l10n.t('اولویت انجام', 'Priority'),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.secondaryText(b),
+          ),
+        ),
+        const SizedBox(height: 6),
+        CupertinoSlidingSegmentedControl<PlanPriority>(
+          groupValue: _priority,
+          children: {
+            for (final p in PlanPriority.values)
+              p: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(PlanUiHelpers.priorityLabel(p, l10n)),
+              ),
+          },
+          onValueChanged: (v) {
+            if (v != null) setState(() => _priority = v);
+          },
         ),
         const SizedBox(height: 14),
 
@@ -511,6 +608,8 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 child: TextField(
                   controller: _waitingForController,
+                  focusNode: _waitingFocus,
+                  scrollPadding: const EdgeInsets.only(bottom: 140),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: l10n.t(
@@ -665,6 +764,8 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                   Expanded(
                     child: TextField(
                       controller: _subtaskController,
+                      focusNode: _subtaskFocus,
+                      scrollPadding: const EdgeInsets.only(bottom: 140),
                       onSubmitted: (_) => _addSubtask(),
                       decoration: InputDecoration(
                         border: InputBorder.none,
@@ -754,6 +855,7 @@ class _AiDraftCard extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   initialValue: draft.title,
+                  scrollPadding: const EdgeInsets.only(bottom: 140),
                   decoration: InputDecoration(
                     isDense: true,
                     border: InputBorder.none,
@@ -807,6 +909,21 @@ class _AiDraftCard extends StatelessWidget {
                     .toList(),
                 onChanged: (h) {
                   if (h != null) onUpdate(draft.copyWith(horizon: h));
+                },
+              ),
+              DropdownButton<PlanPriority>(
+                value: draft.priority,
+                underline: const SizedBox.shrink(),
+                items: PlanPriority.values
+                    .map(
+                      (p) => DropdownMenuItem(
+                        value: p,
+                        child: Text(PlanUiHelpers.priorityLabel(p, l10n)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (p) {
+                  if (p != null) onUpdate(draft.copyWith(priority: p));
                 },
               ),
               DropdownButton<PlanStatus>(

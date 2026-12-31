@@ -2,7 +2,7 @@ import 'plan_enums.dart';
 import 'sub_task.dart';
 
 /// Core domain entity representing a daily, short-term, or long-term plan
-/// categorized by subject and tracked across a 5-state lifecycle.
+/// categorized by subject, priority, and tracked across a 5-state lifecycle.
 class PlanItem {
   const PlanItem({
     required this.id,
@@ -11,6 +11,7 @@ class PlanItem {
     this.horizon = PlanHorizon.daily,
     this.categoryId,
     this.status = PlanStatus.todo,
+    this.priority = PlanPriority.medium,
     this.progress = 0,
     this.parentId,
     this.subtasks = const [],
@@ -31,6 +32,7 @@ class PlanItem {
   final PlanHorizon horizon;
   final String? categoryId;
   final PlanStatus status;
+  final PlanPriority priority;
   final int progress;
   final String? parentId;
   final List<SubTask> subtasks;
@@ -71,6 +73,7 @@ class PlanItem {
     String? categoryId,
     bool clearCategoryId = false,
     PlanStatus? status,
+    PlanPriority? priority,
     int? progress,
     String? parentId,
     bool clearParentId = false,
@@ -97,6 +100,7 @@ class PlanItem {
       horizon: horizon ?? this.horizon,
       categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),
       status: status ?? this.status,
+      priority: priority ?? this.priority,
       progress: progress ?? this.progress,
       parentId: clearParentId ? null : (parentId ?? this.parentId),
       subtasks: subtasks ?? this.subtasks,
@@ -120,6 +124,7 @@ class PlanItem {
         'horizon': horizon.name,
         'categoryId': categoryId,
         'status': status.name,
+        'priority': priority.name,
         'progress': progress,
         'parentId': parentId,
         'subtasks': subtasks.map((s) => s.toJson()).toList(),
@@ -143,6 +148,7 @@ class PlanItem {
       horizon: PlanHorizon.fromName(json['horizon'] as String?),
       categoryId: json['categoryId'] as String?,
       status: PlanStatus.fromName(json['status'] as String?),
+      priority: PlanPriority.fromName(json['priority'] as String?),
       progress: (json['progress'] as num?)?.toInt() ?? 0,
       parentId: json['parentId'] as String?,
       subtasks: rawSubtasks

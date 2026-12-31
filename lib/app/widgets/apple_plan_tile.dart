@@ -10,17 +10,20 @@ import 'package:pmpp/modules/planning/domain/entities/plan_item.dart';
 import 'package:pmpp/modules/reminder/data/ics_exporter.dart';
 import 'package:pmpp/modules/reminder/domain/ics_generator.dart';
 
-/// Apple Reminders-inspired plan card with one-tap completion, Cupertino
-/// ActionSheet for 5-state transitions, category pill, subtasks, and `.ics` export.
+/// Apple Reminders-inspired plan card with fast 1-tap status updates,
+/// `-10% / +10%` progress nudges, inline subtasks, priority badge, and `.ics` export.
 class ApplePlanTile extends StatelessWidget {
   const ApplePlanTile({
     super.key,
     required this.item,
     this.category,
     this.parentTitle,
+    this.showHorizonBadge = false,
     required this.onToggleDone,
     required this.onChangeStatus,
     required this.onToggleSubTask,
+    this.onStepProgress,
+    this.onDeferTomorrow,
     required this.onEdit,
     required this.onDelete,
   });
@@ -28,9 +31,12 @@ class ApplePlanTile extends StatelessWidget {
   final PlanItem item;
   final PlanCategory? category;
   final String? parentTitle;
+  final bool showHorizonBadge;
   final VoidCallback onToggleDone;
   final ValueChanged<PlanStatus> onChangeStatus;
   final ValueChanged<String> onToggleSubTask;
+  final ValueChanged<int>? onStepProgress;
+  final VoidCallback? onDeferTomorrow;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -70,6 +76,14 @@ class ApplePlanTile extends StatelessWidget {
               ),
             ),
           ),
+          if (onDeferTomorrow != null && !item.isTerminal)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.of(sheetCtx).pop();
+                onDeferTomorrow!();
+              },
+              child: Text(l10n.t('انتقال به فردا', 'Move to Tomorrow')),
+            ),
           if (hasCalendarDate)
             CupertinoActionSheetAction(
               onPressed: () async {
@@ -123,12 +137,20 @@ class ApplePlanTile extends StatelessWidget {
     final progress = item.effectiveProgress;
     final showProgress =
         item.status == PlanStatus.inProgress || item.subtasks.isNotEmpty || progress > 0;
+    final canStepProgress =
+        onStepProgress != null && item.subtasks.isEmpty && !item.isTerminal;
 
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface(b),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.hairline(b), width: 0.6),
+        border: Border.all(
+          color: item.priority == PlanPriority.high && !item.isTerminal
+              ? PlanUiHelpers.priorityColor(PlanPriority.high, b)
+                  .withValues(alpha: 0.45)
+              : AppTheme.hairline(b),
+          width: item.priority == PlanPriority.high && !item.isTerminal ? 1 : 0.6,
+        ),
       ),
       child: Material(
         color: Colors.transparent,
@@ -311,6 +333,13 @@ class ApplePlanTile extends StatelessWidget {
                   const SizedBox(height: 10),
                   Row(
                     children: [
+                      if (canStepProgress) ...[
+                        _MiniProgressBtn(
+                          label: '-10%',
+                          onTap: () => onStepProgress!(progress - 10),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       Expanded(
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(4),
@@ -332,6 +361,13 @@ class ApplePlanTile extends StatelessWidget {
                           color: secondaryText,
                         ),
                       ),
+                      if (canStepProgress) ...[
+                        const SizedBox(width: 6),
+                        _MiniProgressBtn(
+                          label: '+10%',
+                          onTap: () => onStepProgress!(progress + 10),
+                        ),
+                      ],
                     ],
                   ),
                 ],
@@ -341,16 +377,33 @@ class ApplePlanTile extends StatelessWidget {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
+                    // Tapping the status badge opens the quick status ActionSheet
+                    GestureDetector(
+                      onTap: () => _showAppleActionSheet(context),
+                      child: _AppleMetaBadge(
+                        icon: CupertinoIcons.chevron_down,
+                        label: PlanUiHelpers.statusLabel(item.status, l10n),
+                        color: statusColor,
+                      ),
+                    ),
+                    if (item.priority != PlanPriority.medium && !item.isTerminal)
+                      _AppleMetaBadge(
+                        icon: PlanUiHelpers.priorityIcon(item.priority),
+                        label: PlanUiHelpers.priorityLabel(item.priority, l10n),
+                        color: PlanUiHelpers.priorityColor(item.priority, b),
+                      ),
+                    if (showHorizonBadge && item.horizon != PlanHorizon.daily)
+                      _AppleMetaBadge(
+                        icon: CupertinoIcons.flag_fill,
+                        label: PlanUiHelpers.horizonLabel(item.horizon, l10n),
+                        color: AppTheme.accent(b),
+                      ),
                     if (category != null)
                       _AppleMetaBadge(
                         icon: PlanUiHelpers.categoryIcon(category!.iconKey),
                         label: category!.localizedName(l10n.lang),
                         color: Color(category!.colorHex),
                       ),
-                    _AppleMetaBadge(
-                      label: PlanUiHelpers.statusLabel(item.status, l10n),
-                      color: statusColor,
-                    ),
                     if (item.targetDate != null)
                       _AppleMetaBadge(
                         icon: CupertinoIcons.calendar,
@@ -373,6 +426,36 @@ class ApplePlanTile extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniProgressBtn extends StatelessWidget {
+  const _MiniProgressBtn({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = Theme.of(context).brightness;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppTheme.accent(b).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.accent(b),
           ),
         ),
       ),

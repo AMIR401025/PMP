@@ -3,7 +3,7 @@ import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
 
 /// Maps PMPP domain enums and category icon keys to Apple SF-style Cupertino
-/// icons and bilingual labels.
+/// icons, priority colors, and bilingual labels.
 class PlanUiHelpers {
   const PlanUiHelpers._();
 
@@ -30,6 +30,41 @@ class PlanUiHelpers {
         return l10n.horizonShortTerm;
       case PlanHorizon.longTerm:
         return l10n.horizonLongTerm;
+    }
+  }
+
+  static String priorityLabel(PlanPriority priority, AppLocalizations l10n) {
+    switch (priority) {
+      case PlanPriority.high:
+        return l10n.t('اولویت بالا', 'High');
+      case PlanPriority.medium:
+        return l10n.t('متوسط', 'Medium');
+      case PlanPriority.low:
+        return l10n.t('کم', 'Low');
+    }
+  }
+
+  static Color priorityColor(PlanPriority priority, Brightness b) {
+    switch (priority) {
+      case PlanPriority.high:
+        return const Color(0xFFE05252);
+      case PlanPriority.medium:
+        return b == Brightness.dark
+            ? const Color(0xFF4DA3FF)
+            : const Color(0xFF007AFF);
+      case PlanPriority.low:
+        return const Color(0xFF8E95A2);
+    }
+  }
+
+  static IconData priorityIcon(PlanPriority priority) {
+    switch (priority) {
+      case PlanPriority.high:
+        return CupertinoIcons.arrow_up;
+      case PlanPriority.medium:
+        return CupertinoIcons.equal;
+      case PlanPriority.low:
+        return CupertinoIcons.arrow_down;
     }
   }
 

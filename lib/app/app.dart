@@ -13,9 +13,11 @@ import 'package:pmpp/app/widgets/pin_lock_screen.dart';
 import 'package:pmpp/app/widgets/unified_capture_sheet.dart';
 import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
 import 'package:pmpp/core/platform/safe_area_insets.dart';
+import 'package:pmpp/core/platform/web_viewport_insets.dart';
 import 'package:pmpp/core/storage/backup_service.dart';
 import 'package:pmpp/core/theme/app_theme.dart';
 import 'package:pmpp/modules/ai_planner/domain/ai_planner_engine.dart';
+import 'package:pmpp/modules/analytics/data/analytics_repository.dart';
 import 'package:pmpp/modules/categories/data/category_repository.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
 import 'package:pmpp/modules/planning/domain/repositories/plan_repository.dart';
@@ -23,9 +25,9 @@ import 'package:pmpp/modules/security/data/security_repository.dart';
 import 'package:pmpp/modules/settings/data/settings_repository.dart';
 import 'package:provider/provider.dart';
 
-/// Root PMPP application assembling all modular controllers, balanced Apple HIG
-/// theme, optional Hashed PIN gate, and frosted CupertinoTabBar shell.
-class PmppApp extends StatelessWidget {
+/// Root PMP application assembling modular controllers, balanced Apple HIG
+/// theme, safe-area & iOS keyboard viewport bridge, Hashed PIN gate, and shell.
+class PmppApp extends StatefulWidget {
   const PmppApp({
     super.key,
     required this.planRepository,
@@ -33,6 +35,7 @@ class PmppApp extends StatelessWidget {
     required this.settingsRepository,
     required this.securityRepository,
     required this.aiEngine,
+    this.analyticsRepository,
     this.backupService,
     this.clock,
   });
@@ -42,31 +45,49 @@ class PmppApp extends StatelessWidget {
   final SettingsRepository settingsRepository;
   final SecurityRepository securityRepository;
   final AiPlannerEngine aiEngine;
+  final AnalyticsRepository? analyticsRepository;
   final BackupService? backupService;
   final DateTime Function()? clock;
+
+  @override
+  State<PmppApp> createState() => _PmppAppState();
+}
+
+class _PmppAppState extends State<PmppApp> {
+  final WebKeyboardInsetTracker _keyboardTracker = WebKeyboardInsetTracker();
+
+  @override
+  void dispose() {
+    _keyboardTracker.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: _keyboardTracker),
         ChangeNotifierProvider(
-          create: (_) => SettingsController(settingsRepository)..init(),
+          create: (_) => SettingsController(widget.settingsRepository)..init(),
         ),
         ChangeNotifierProvider(
-          create: (_) => SecurityController(securityRepository)..init(),
+          create: (_) => SecurityController(widget.securityRepository)..init(),
         ),
         ChangeNotifierProvider(
           create: (_) => PlanningController(
-            planRepository: planRepository,
-            categoryRepository: categoryRepository,
-            backupService: backupService,
-            clock: clock,
+            planRepository: widget.planRepository,
+            categoryRepository: widget.categoryRepository,
+            analyticsRepository: widget.analyticsRepository,
+            backupService: widget.backupService,
+            clock: widget.clock,
           )..init(),
         ),
-        ChangeNotifierProvider(create: (_) => AiDraftController(aiEngine)),
+        ChangeNotifierProvider(
+          create: (_) => AiDraftController(widget.aiEngine),
+        ),
       ],
-      child: Consumer<SettingsController>(
-        builder: (context, settingsCtrl, _) {
+      child: Consumer2<SettingsController, WebKeyboardInsetTracker>(
+        builder: (context, settingsCtrl, kbTracker, _) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'PMP',
@@ -87,8 +108,12 @@ class PmppApp extends StatelessWidget {
               final topInset = math.max(media.padding.top, webInsets.top);
               final bottomInset =
                   math.max(media.padding.bottom, webInsets.bottom);
+              final keyboardInset =
+                  math.max(media.viewInsets.bottom, kbTracker.keyboardInset);
+
               if (topInset == media.padding.top &&
-                  bottomInset == media.padding.bottom) {
+                  bottomInset == media.padding.bottom &&
+                  keyboardInset == media.viewInsets.bottom) {
                 return child;
               }
               return MediaQuery(
@@ -100,6 +125,9 @@ class PmppApp extends StatelessWidget {
                   viewPadding: media.viewPadding.copyWith(
                     top: math.max(media.viewPadding.top, topInset),
                     bottom: math.max(media.viewPadding.bottom, bottomInset),
+                  ),
+                  viewInsets: media.viewInsets.copyWith(
+                    bottom: keyboardInset,
                   ),
                 ),
                 child: child,

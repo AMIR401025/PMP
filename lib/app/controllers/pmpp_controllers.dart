@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:pmpp/core/l10n_calendar/app_date_formatter.dart';
 import 'package:pmpp/core/storage/backup_service.dart';
 import 'package:pmpp/modules/ai_planner/domain/ai_planner_engine.dart';
+import 'package:pmpp/modules/analytics/data/analytics_repository.dart';
+import 'package:pmpp/modules/analytics/domain/analytics_service.dart';
+import 'package:pmpp/modules/analytics/domain/completion_record.dart';
 import 'package:pmpp/modules/categories/data/category_repository.dart';
 import 'package:pmpp/modules/categories/domain/plan_category.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
@@ -112,36 +115,52 @@ class SecurityController extends ChangeNotifier {
   }
 }
 
-/// Coordinates plans, categories, rollover, reminders, dashboard metrics, and backups.
+/// Coordinates plans, categories, real-calendar day browsing, priority sorting,
+/// rollover, reminders, monthly/yearly analytics, and backups.
 class PlanningController extends ChangeNotifier {
   PlanningController({
     required this._planRepository,
     required this._categoryRepository,
+    this._analyticsRepository,
     this._backupService,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now {
+    _selectedDay = AppDateFormatter.startOfLocalDay(_clock());
+  }
 
   final PlanRepository _planRepository;
   final CategoryRepository _categoryRepository;
+  final AnalyticsRepository? _analyticsRepository;
   final BackupService? _backupService;
   final DateTime Function() _clock;
   final Uuid _uuid = const Uuid();
 
   StreamSubscription<List<PlanItem>>? _planSub;
   StreamSubscription<List<PlanCategory>>? _catSub;
+  StreamSubscription<List<CompletionRecord>>? _logSub;
 
   List<PlanItem> _plans = const [];
   List<PlanCategory> _categories = const [];
+  List<CompletionRecord> _completionLogs = const [];
+  late DateTime _selectedDay;
   bool _isLoading = true;
 
   List<PlanItem> get plans => _plans;
   List<PlanCategory> get categories => _categories;
+  List<CompletionRecord> get completionLogs => _completionLogs;
+  DateTime get selectedDay => _selectedDay;
   bool get isLoading => _isLoading;
   DateTime get now => _clock();
+
+  bool get isViewingToday =>
+      AppDateFormatter.isSameLocalDay(_selectedDay, now);
 
   Future<void> init() async {
     _categories = await _categoryRepository.getAll();
     _plans = await _planRepository.getAllPlans();
+    if (_analyticsRepository != null) {
+      _completionLogs = await _analyticsRepository.getAll();
+    }
     _isLoading = false;
     notifyListeners();
 
@@ -154,29 +173,50 @@ class PlanningController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     });
+    if (_analyticsRepository != null) {
+      _logSub = _analyticsRepository.watchAll().listen((logs) {
+        _completionLogs = logs;
+        notifyListeners();
+      });
+    }
   }
 
   @override
   void dispose() {
     _planSub?.cancel();
     _catSub?.cancel();
+    _logSub?.cancel();
     super.dispose();
   }
 
-  List<PlanItem> get todayPlans {
-    final today = AppDateFormatter.startOfLocalDay(now);
-    return _plans.where((item) {
-      if (item.horizon != PlanHorizon.daily) return false;
-      final target = item.targetDate ?? item.createdAt;
-      return AppDateFormatter.isSameLocalDay(target, today);
-    }).toList();
+  void setSelectedDay(DateTime day) {
+    _selectedDay = AppDateFormatter.startOfLocalDay(day);
+    notifyListeners();
   }
+
+  void shiftSelectedDay(int deltaDays) {
+    _selectedDay = AppDateFormatter.startOfLocalDay(
+      _selectedDay.add(Duration(days: deltaDays)),
+    );
+    notifyListeners();
+  }
+
+  void resetToToday() {
+    _selectedDay = AppDateFormatter.startOfLocalDay(now);
+    notifyListeners();
+  }
+
+  /// Plans scheduled for [selectedDay] (Daily + due Short-Term/Long-Term goals),
+  /// sorted by priority with completed/cancelled items at the bottom.
+  List<PlanItem> get todayPlans =>
+      PlanLifecycleService.plansForDay(_plans, _selectedDay);
 
   List<PlanItem> get rolloverCandidates =>
       PlanLifecycleService.findRolloverCandidates(_plans, now);
 
-  List<PlanItem> get waitingPlans =>
-      _plans.where((p) => p.status == PlanStatus.waiting).toList();
+  List<PlanItem> get waitingPlans => PlanLifecycleService.sortPlans(
+        _plans.where((p) => p.status == PlanStatus.waiting).toList(),
+      );
 
   List<ReminderAlert> get dueAlerts =>
       ReminderDetector.collectDueAlerts(_plans, now);
@@ -184,11 +224,22 @@ class PlanningController extends ChangeNotifier {
   DashboardSummary get dashboardSummary =>
       PlanLifecycleService.computeDashboardSummary(_plans);
 
-  List<PlanItem> plansByHorizon(PlanHorizon horizon) =>
-      _plans.where((p) => p.horizon == horizon).toList();
+  PerformanceReport buildPerformanceReport(String lang) =>
+      AnalyticsService.buildReport(
+        logs: _completionLogs,
+        plans: _plans,
+        now: now,
+        lang: lang,
+      );
 
-  List<PlanItem> childrenOf(String parentId) =>
-      _plans.where((p) => p.parentId == parentId).toList();
+  List<PlanItem> plansByHorizon(PlanHorizon horizon) =>
+      PlanLifecycleService.sortPlans(
+        _plans.where((p) => p.horizon == horizon).toList(),
+      );
+
+  List<PlanItem> childrenOf(String parentId) => PlanLifecycleService.sortPlans(
+        _plans.where((p) => p.parentId == parentId).toList(),
+      );
 
   PlanItem? findPlanById(String? id) {
     if (id == null) return null;
@@ -238,6 +289,7 @@ class PlanningController extends ChangeNotifier {
     PlanHorizon horizon = PlanHorizon.daily,
     String? categoryId,
     PlanStatus status = PlanStatus.todo,
+    PlanPriority priority = PlanPriority.medium,
     int progress = 0,
     String? parentId,
     List<SubTask> subtasks = const [],
@@ -253,14 +305,16 @@ class PlanningController extends ChangeNotifier {
       title: title.trim(),
       notes: notes.trim(),
       horizon: horizon,
-      categoryId: categoryId ?? (_categories.isNotEmpty ? _categories.first.id : null),
+      categoryId:
+          categoryId ?? (_categories.isNotEmpty ? _categories.first.id : null),
       status: status,
+      priority: priority,
       progress: status == PlanStatus.done ? 100 : progress,
       parentId: parentId,
       subtasks: subtasks,
       waitingFor: waitingFor?.trim().isEmpty ?? true ? null : waitingFor!.trim(),
       followUpAt: followUpAt,
-      targetDate: targetDate ?? AppDateFormatter.startOfLocalDay(ts),
+      targetDate: targetDate ?? _selectedDay,
       reminderAt: reminderAt,
       recurrence: recurrence,
       sortOrder: _plans.length,
@@ -269,10 +323,67 @@ class PlanningController extends ChangeNotifier {
       completedAt: status == PlanStatus.done ? ts : null,
     );
     await _planRepository.upsertPlan(item);
+    if (status == PlanStatus.done && _analyticsRepository != null) {
+      await _analyticsRepository.recordCompletion(item, ts);
+    }
   }
 
   Future<void> updatePlan(PlanItem item) async {
     await _planRepository.upsertPlan(item.copyWith(updatedAt: now));
+  }
+
+  Future<void> updateProgressQuick(PlanItem item, int nextProgress) async {
+    final clamped = nextProgress.clamp(0, 100);
+    final ts = now;
+    if (clamped == 100) {
+      await changeStatus(item, PlanStatus.done);
+      return;
+    }
+    final nextStatus =
+        clamped > 0 && item.status == PlanStatus.todo
+            ? PlanStatus.inProgress
+            : (clamped < 100 && item.status == PlanStatus.done
+                ? PlanStatus.inProgress
+                : item.status);
+    await _planRepository.upsertPlan(
+      item.copyWith(
+        progress: clamped,
+        status: nextStatus,
+        clearCompletedAt: nextStatus != PlanStatus.done,
+        updatedAt: ts,
+      ),
+    );
+  }
+
+  Future<void> addSubTaskQuick(PlanItem item, String title) async {
+    final clean = title.trim();
+    if (clean.isEmpty) return;
+    final ts = now;
+    final updatedSubs = [
+      ...item.subtasks,
+      SubTask(id: _uuid.v4(), title: clean),
+    ];
+    final doneCount = updatedSubs.where((s) => s.isDone).length;
+    final pct = ((doneCount / updatedSubs.length) * 100).round();
+    await _planRepository.upsertPlan(
+      item.copyWith(
+        subtasks: updatedSubs,
+        progress: pct,
+        status: item.status == PlanStatus.done
+            ? PlanStatus.inProgress
+            : item.status,
+        clearCompletedAt: item.status == PlanStatus.done,
+        updatedAt: ts,
+      ),
+    );
+  }
+
+  Future<void> deferToTomorrow(PlanItem item) {
+    final tomorrow = AppDateFormatter.startOfLocalDay(now)
+        .add(const Duration(days: 1));
+    return _planRepository.upsertPlan(
+      item.copyWith(targetDate: tomorrow, updatedAt: now),
+    );
   }
 
   Future<void> changeStatus(
@@ -297,6 +408,17 @@ class PlanningController extends ChangeNotifier {
         now: ts,
       );
       if (next != null) toSave.add(next);
+      if (_analyticsRepository != null) {
+        await _analyticsRepository.recordCompletion(transitioned, ts);
+      }
+    } else if (newStatus != PlanStatus.done &&
+        item.status == PlanStatus.done &&
+        item.completedAt != null &&
+        _analyticsRepository != null) {
+      await _analyticsRepository.removeForPlanOnDay(
+        item.id,
+        item.completedAt!,
+      );
     }
     await _planRepository.saveMany(toSave);
   }
@@ -318,6 +440,9 @@ class PlanningController extends ChangeNotifier {
         now: ts,
       );
       if (next != null) toSave.add(next);
+      if (_analyticsRepository != null) {
+        await _analyticsRepository.recordCompletion(updated, ts);
+      }
     }
     await _planRepository.saveMany(toSave);
   }
@@ -358,10 +483,11 @@ class PlanningController extends ChangeNotifier {
           horizon: d.horizon,
           categoryId: d.categoryId,
           status: d.status,
+          priority: d.priority,
           subtasks: subs,
           waitingFor: d.waitingFor,
           followUpAt: d.followUpAt,
-          targetDate: d.targetDate ?? AppDateFormatter.startOfLocalDay(ts),
+          targetDate: d.targetDate ?? _selectedDay,
           recurrence: d.recurrence,
           sortOrder: _plans.length + i,
           createdAt: ts,
@@ -386,6 +512,9 @@ class PlanningController extends ChangeNotifier {
     final summary = await _backupService.importFromJson(rawJson);
     _categories = await _categoryRepository.getAll(seedIfEmpty: false);
     _plans = await _planRepository.getAllPlans();
+    if (_analyticsRepository != null) {
+      _completionLogs = await _analyticsRepository.getAll();
+    }
     notifyListeners();
     return summary;
   }

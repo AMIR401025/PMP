@@ -62,10 +62,17 @@ class OfflineAiPlannerEngine implements AiPlannerEngine {
 
     var horizon = PlanHorizon.daily;
     var status = PlanStatus.todo;
+    var priority = PlanPriority.medium;
     var recurrence = PlanRecurrence.none;
     DateTime targetDate = todayStart;
     String? waitingFor;
     DateTime? followUpAt;
+
+    if (_containsAny(lower, ['فوری', 'مهم', 'ضروری', 'حتماً', 'حتما', 'urgent', 'asap', 'high priority'])) {
+      priority = PlanPriority.high;
+    } else if (_containsAny(lower, ['کم اهمیت', 'بعداً', 'بعدا', 'کم‌اولویت', 'low priority', 'whenever'])) {
+      priority = PlanPriority.low;
+    }
 
     // 1. Recurrence detection
     if (_containsAny(lower, ['هر روز', 'روزانه', 'every day', 'daily'])) {
@@ -155,6 +162,7 @@ class OfflineAiPlannerEngine implements AiPlannerEngine {
       horizon: horizon,
       categoryId: categoryId,
       status: status,
+      priority: priority,
       targetDate: targetDate,
       waitingFor: waitingFor,
       followUpAt: followUpAt,

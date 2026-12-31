@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:pmpp/app/controllers/pmpp_controllers.dart';
+import 'package:pmpp/app/widgets/apple_date_picker_sheet.dart';
 import 'package:pmpp/app/widgets/apple_grouped_section.dart';
 import 'package:pmpp/app/widgets/apple_plan_tile.dart';
 import 'package:pmpp/app/widgets/plan_ui_helpers.dart';
@@ -11,8 +12,9 @@ import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_item.dart';
 import 'package:provider/provider.dart';
 
-/// Apple HIG "Today" screen with collapsing Large Title bar, full Shamsi /
-/// Gregorian date summary, category filter pills, smart rollover, and alerts.
+/// Apple HIG "Today" screen with real calendar day navigation (Shamsi/Gregorian),
+/// surfacing due Short-Term/Long-Term goals on their target date, priority sorting
+/// with completed items at the bottom, and 1-tap inline updates.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -36,15 +38,16 @@ class _TodayScreenState extends State<TodayScreen> {
     final b = Theme.of(context).brightness;
     final controller = context.watch<PlanningController>();
 
-    final allToday = controller.todayPlans;
-    final filteredToday = _selectedCategoryId == null
-        ? allToday
-        : allToday.where((p) => p.categoryId == _selectedCategoryId).toList();
+    final allDayPlans = controller.todayPlans;
+    final filteredPlans = _selectedCategoryId == null
+        ? allDayPlans
+        : allDayPlans.where((p) => p.categoryId == _selectedCategoryId).toList();
 
     final rollover = controller.rolloverCandidates;
     final alerts = controller.dueAlerts;
-    final doneCount = allToday.where((p) => p.isCompleted).length;
-    final activeCount = allToday.where((p) => !p.isCancelled).length;
+    final doneCount = allDayPlans.where((p) => p.isCompleted).length;
+    final activeCount = allDayPlans.where((p) => !p.isCancelled).length;
+    final isToday = controller.isViewingToday;
 
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -53,7 +56,12 @@ class _TodayScreenState extends State<TodayScreen> {
           heroTag: 'nav_today',
           transitionBetweenRoutes: false,
           largeTitle: Text(
-            l10n.tabToday,
+            isToday
+                ? l10n.tabToday
+                : AppDateFormatter.formatShortDate(
+                    controller.selectedDay,
+                    l10n.lang,
+                  ),
             style: TextStyle(color: AppTheme.primaryText(b)),
           ),
           backgroundColor: AppTheme.background(b).withValues(alpha: 0.88),
@@ -79,60 +87,128 @@ class _TodayScreenState extends State<TodayScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                // Date + circular progress card
+                // Real Calendar Day Switcher + Progress Card
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppTheme.surface(b),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: AppTheme.hairline(b), width: 0.6),
                   ),
-                  child: Row(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppDateFormatter.formatFullDate(
-                                controller.now,
-                                l10n.lang,
-                              ),
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.primaryText(b),
+                      Row(
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => controller.shiftSelectedDay(-1),
+                            icon: Icon(
+                              l10n.isPersian
+                                  ? CupertinoIcons.chevron_right
+                                  : CupertinoIcons.chevron_left,
+                              size: 18,
+                              color: AppTheme.accent(b),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () async {
+                                final picked = await AppleDatePickerSheet.show(
+                                  context,
+                                  initialDate: controller.selectedDay,
+                                );
+                                if (picked != null) {
+                                  controller.setSelectedDay(picked);
+                                }
+                              },
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        CupertinoIcons.calendar,
+                                        size: 15,
+                                        color: AppTheme.accent(b),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          AppDateFormatter.formatFullDate(
+                                            controller.selectedDay,
+                                            l10n.lang,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.primaryText(b),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    AppDateFormatter.localizeDigits(
+                                      l10n.t(
+                                        '$doneCount از $activeCount برنامه این روز انجام شد',
+                                        '$doneCount of $activeCount plans completed',
+                                      ),
+                                      l10n.lang,
+                                    ),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.secondaryText(b),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              AppDateFormatter.localizeDigits(
-                                l10n.t(
-                                  '$doneCount از $activeCount برنامه امروز انجام شد',
-                                  '$doneCount of $activeCount plans completed today',
-                                ),
-                                l10n.lang,
-                              ),
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.secondaryText(b),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => controller.shiftSelectedDay(1),
+                            icon: Icon(
+                              l10n.isPersian
+                                  ? CupertinoIcons.chevron_left
+                                  : CupertinoIcons.chevron_right,
+                              size: 18,
+                              color: AppTheme.accent(b),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: CircularProgressIndicator(
+                              value: activeCount == 0
+                                  ? 0
+                                  : doneCount / activeCount,
+                              strokeWidth: 4,
+                              backgroundColor: AppTheme.hairline(b),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                AppTheme.accent(b),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: CircularProgressIndicator(
-                          value: activeCount == 0 ? 0 : doneCount / activeCount,
-                          strokeWidth: 4.5,
-                          backgroundColor: AppTheme.hairline(b),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            AppTheme.accent(b),
+                      if (!isToday) ...[
+                        const SizedBox(height: 6),
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(24, 24),
+                          onPressed: controller.resetToToday,
+                          child: Text(
+                            l10n.t('بازگشت به امروز', 'Back to Today'),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -178,7 +254,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   ),
                 ],
 
-                if (rollover.isNotEmpty) ...[
+                if (isToday && rollover.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   AppleGroupedSection(
                     header: l10n.t(
@@ -302,7 +378,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 ),
 
                 const SizedBox(height: 14),
-                if (filteredToday.isEmpty)
+                if (filteredPlans.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 42),
                     child: Column(
@@ -315,8 +391,8 @@ class _TodayScreenState extends State<TodayScreen> {
                         const SizedBox(height: 12),
                         Text(
                           l10n.t(
-                            'امروز هنوز برنامه‌ای نداری',
-                            'No plans for today yet',
+                            'برای این روز برنامه‌ای ثبت نشده است',
+                            'No plans for this day yet',
                           ),
                           style: TextStyle(
                             fontSize: 16,
@@ -340,11 +416,12 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                   )
                 else
-                  ...filteredToday.map(
+                  ...filteredPlans.map(
                     (item) => Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: ApplePlanTile(
                         item: item,
+                        showHorizonBadge: true,
                         category: controller.findCategoryById(item.categoryId),
                         parentTitle:
                             controller.findPlanById(item.parentId)?.title,
@@ -352,6 +429,9 @@ class _TodayScreenState extends State<TodayScreen> {
                         onChangeStatus: (s) => controller.changeStatus(item, s),
                         onToggleSubTask: (subId) =>
                             controller.toggleSubTask(item, subId),
+                        onStepProgress: (pct) =>
+                            controller.updateProgressQuick(item, pct),
+                        onDeferTomorrow: () => controller.deferToTomorrow(item),
                         onEdit: () => widget.onEditPlan(item),
                         onDelete: () => controller.deletePlan(item.id),
                       ),

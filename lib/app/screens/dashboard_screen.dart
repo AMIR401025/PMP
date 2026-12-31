@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:pmpp/app/controllers/pmpp_controllers.dart';
@@ -7,12 +9,13 @@ import 'package:pmpp/app/widgets/plan_ui_helpers.dart';
 import 'package:pmpp/core/l10n_calendar/app_date_formatter.dart';
 import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
 import 'package:pmpp/core/theme/app_theme.dart';
+import 'package:pmpp/modules/analytics/domain/analytics_service.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_item.dart';
 import 'package:provider/provider.dart';
 
-/// Apple-styled Short-Term & Long-Term Dashboard showing KPI cards,
-/// category progress breakdown, and hierarchical goal trees.
+/// Apple-styled Short-Term & Long-Term Dashboard featuring KPI tiles,
+/// Monthly & Yearly Performance Analytics, category breakdown, and goal trees.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
@@ -36,6 +39,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final b = Theme.of(context).brightness;
     final controller = context.watch<PlanningController>();
     final summary = controller.dashboardSummary;
+    final report = controller.buildPerformanceReport(l10n.lang);
     final goals = controller.plansByHorizon(_selectedHorizon);
 
     return CustomScrollView(
@@ -103,6 +107,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ],
               ),
+
+              const SizedBox(height: 16),
+              _PerformanceAnalyticsCard(report: report),
 
               if (summary.categoryProgress.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -262,6 +269,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               controller.changeStatus(goal, s),
                           onToggleSubTask: (subId) =>
                               controller.toggleSubTask(goal, subId),
+                          onStepProgress: (pct) =>
+                              controller.updateProgressQuick(goal, pct),
                           onEdit: () => widget.onEditPlan(goal),
                           onDelete: () => controller.deletePlan(goal.id),
                         ),
@@ -362,6 +371,160 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   );
                 }),
             ]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PerformanceAnalyticsCard extends StatelessWidget {
+  const _PerformanceAnalyticsCard({required this.report});
+
+  final PerformanceReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final b = Theme.of(context).brightness;
+    final accent = AppTheme.accent(b);
+    final maxCount = report.monthlyBuckets.fold<int>(
+      1,
+      (prev, item) => math.max(prev, item.completedCount),
+    );
+
+    return AppleGroupedSection(
+      header: l10n.t(
+        'عملکرد ماهانه و سالانه (${report.yearLabel})',
+        'Monthly & Yearly Performance (${report.yearLabel})',
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: _AnalyticsStat(
+                  label: l10n.t('تکمیل این ماه', 'This Month'),
+                  value: AppDateFormatter.localizeDigits(
+                    '${report.currentMonthCount}',
+                    l10n.lang,
+                  ),
+                  color: accent,
+                ),
+              ),
+              Expanded(
+                child: _AnalyticsStat(
+                  label: l10n.t('کل امسال', 'This Year'),
+                  value: AppDateFormatter.localizeDigits(
+                    '${report.currentYearCount}',
+                    l10n.lang,
+                  ),
+                  color: AppTheme.statusDone,
+                ),
+              ),
+              Expanded(
+                child: _AnalyticsStat(
+                  label: l10n.t('نرخ تکمیل', 'Completion Rate'),
+                  value: AppDateFormatter.localizeDigits(
+                    '${report.yearlyCompletionRate}%',
+                    l10n.lang,
+                  ),
+                  color: AppTheme.statusInProgress,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
+          child: SizedBox(
+            height: 92,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: report.monthlyBuckets.map((bucket) {
+                final ratio = bucket.completedCount / maxCount;
+                final barHeight =
+                    bucket.completedCount == 0 ? 4.0 : (ratio * 52.0).clamp(8.0, 52.0);
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (bucket.completedCount > 0)
+                        Text(
+                          AppDateFormatter.localizeDigits(
+                            '${bucket.completedCount}',
+                            l10n.lang,
+                          ),
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.secondaryText(b),
+                          ),
+                        ),
+                      const SizedBox(height: 2),
+                      Container(
+                        width: 12,
+                        height: barHeight,
+                        decoration: BoxDecoration(
+                          color: bucket.completedCount > 0
+                              ? accent
+                              : AppTheme.hairline(b),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        bucket.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: AppTheme.secondaryText(b),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AnalyticsStat extends StatelessWidget {
+  const _AnalyticsStat({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = Theme.of(context).brightness;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: AppTheme.secondaryText(b),
           ),
         ),
       ],

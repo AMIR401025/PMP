@@ -3,6 +3,7 @@ import 'package:pmpp/app/app.dart';
 import 'package:pmpp/core/storage/app_database.dart';
 import 'package:pmpp/core/storage/backup_service.dart';
 import 'package:pmpp/modules/ai_planner/data/offline_ai_planner_engine.dart';
+import 'package:pmpp/modules/analytics/data/analytics_repository.dart';
 import 'package:pmpp/modules/categories/data/category_repository.dart';
 import 'package:pmpp/modules/planning/data/local_plan_repository.dart';
 import 'package:pmpp/modules/security/data/security_repository.dart';
@@ -18,6 +19,7 @@ Future<void> main() async {
       categoryRepository: CategoryRepository(db),
       settingsRepository: SettingsRepository(db),
       securityRepository: SecurityRepository(db),
+      analyticsRepository: AnalyticsRepository(db),
       backupService: BackupService(db),
       aiEngine: const OfflineAiPlannerEngine(),
     ),

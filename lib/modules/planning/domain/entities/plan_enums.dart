@@ -28,6 +28,31 @@ enum PlanStatus {
   }
 }
 
+/// Execution priority controlling ordering among active plans.
+enum PlanPriority {
+  high,
+  medium,
+  low;
+
+  int get sortRank {
+    switch (this) {
+      case PlanPriority.high:
+        return 0;
+      case PlanPriority.medium:
+        return 1;
+      case PlanPriority.low:
+        return 2;
+    }
+  }
+
+  static PlanPriority fromName(String? value) {
+    return PlanPriority.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => PlanPriority.medium,
+    );
+  }
+}
+
 /// Automatic repetition cadence upon completion.
 enum PlanRecurrence {
   none,

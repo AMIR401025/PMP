@@ -128,6 +128,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('داشبورد اهداف'), findsOneWidget);
+    expect(find.textContaining('عملکرد ماهانه و سالانه'), findsOneWidget);
     expect(find.text('جمع‌بندی فصل ۱ و ۲'), findsOneWidget);
     expect(find.text('دانشگاه و درس'), findsAtLeastNWidgets(2));
 
@@ -212,6 +213,66 @@ void main() {
 
     final sheetRect = tester.getRect(find.byType(UnifiedCaptureSheet));
     expect(sheetRect.top, greaterThan(50));
+
+    await planRepo.dispose();
+    await catRepo.dispose();
+  });
+
+  testWidgets('UnifiedCaptureSheet shrinks cleanly above iPhone XS keyboard',
+      (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    addTearDown(tester.view.reset);
+
+    final now = DateTime(2026, 12, 27);
+    final planRepo = _MemPlanRepo([]);
+    final catRepo = _MemCatRepo();
+    final planningCtrl = PlanningController(
+      planRepository: planRepo,
+      categoryRepository: catRepo,
+      clock: () => now,
+    );
+    await planningCtrl.init();
+    final aiCtrl = AiDraftController(const OfflineAiPlannerEngine());
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: planningCtrl),
+          ChangeNotifierProvider.value(value: aiCtrl),
+        ],
+        child: MaterialApp(
+          locale: const Locale('fa'),
+          supportedLocales: const [Locale('fa'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => CupertinoButton(
+                onPressed: () => UnifiedCaptureSheet.show(
+                  ctx,
+                  startInAiTab: false,
+                ),
+                child: const Text('OpenForm'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('OpenForm'));
+    await tester.pumpAndSettle();
+
+    final sheetRect =
+        tester.getRect(find.byKey(const Key('capture_sheet_surface')));
+    // Bottom of the visible sheet sits cleanly above the 340px keyboard (812 - 340 = 472)
+    expect(sheetRect.bottom, lessThanOrEqualTo(472.5));
 
     await planRepo.dispose();
     await catRepo.dispose();

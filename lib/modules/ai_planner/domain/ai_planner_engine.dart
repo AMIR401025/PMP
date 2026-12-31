@@ -26,6 +26,7 @@ class AiPlanDraft {
     this.horizon = PlanHorizon.daily,
     this.categoryId,
     this.status = PlanStatus.todo,
+    this.priority = PlanPriority.medium,
     this.targetDate,
     this.waitingFor,
     this.followUpAt,
@@ -39,6 +40,7 @@ class AiPlanDraft {
   final PlanHorizon horizon;
   final String? categoryId;
   final PlanStatus status;
+  final PlanPriority priority;
   final DateTime? targetDate;
   final String? waitingFor;
   final DateTime? followUpAt;
@@ -53,6 +55,7 @@ class AiPlanDraft {
     String? categoryId,
     bool clearCategoryId = false,
     PlanStatus? status,
+    PlanPriority? priority,
     DateTime? targetDate,
     String? waitingFor,
     DateTime? followUpAt,
@@ -66,6 +69,7 @@ class AiPlanDraft {
       horizon: horizon ?? this.horizon,
       categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),
       status: status ?? this.status,
+      priority: priority ?? this.priority,
       targetDate: targetDate ?? this.targetDate,
       waitingFor: waitingFor ?? this.waitingFor,
       followUpAt: followUpAt ?? this.followUpAt,

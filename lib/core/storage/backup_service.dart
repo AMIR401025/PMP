@@ -30,13 +30,16 @@ class BackupService {
       stringMapStoreFactory.store('categories');
   final StoreRef<String, Map<String, Object?>> _settingsStore =
       stringMapStoreFactory.store('settings');
+  final StoreRef<String, Map<String, Object?>> _logsStore =
+      stringMapStoreFactory.store('completion_logs');
 
-  /// Exports all plans, custom categories, and non-sensitive settings to JSON.
+  /// Exports all plans, custom categories, completion logs, and non-sensitive settings to JSON.
   /// Security PIN hashes are intentionally excluded for portability safety.
   Future<String> exportToJson({DateTime? exportedAt}) async {
     final plans = await _plansStore.find(_db);
     final categories = await _categoriesStore.find(_db);
     final settings = await _settingsStore.record('app_settings').get(_db);
+    final logs = await _logsStore.find(_db);
 
     final payload = <String, dynamic>{
       'app': 'PMP',
@@ -44,6 +47,7 @@ class BackupService {
       'exportedAt': (exportedAt ?? DateTime.now()).toUtc().toIso8601String(),
       'categories': categories.map((r) => r.value).toList(),
       'plans': plans.map((r) => r.value).toList(),
+      'completionLogs': logs.map((r) => r.value).toList(),
       'settings': ?settings,
     };
 
@@ -85,6 +89,10 @@ class BackupService {
     if (rawSettings != null && rawSettings is! Map<String, dynamic>) {
       throw const FormatException('Invalid "settings" object in backup.');
     }
+    final rawLogs = decoded['completionLogs'];
+    final logs = rawLogs is List
+        ? _validateRecords(rawLogs, label: 'completionLog')
+        : const <Map<String, Object?>>[];
 
     await _db.transaction((txn) async {
       await _categoriesStore.delete(txn);
@@ -97,6 +105,12 @@ class BackupService {
       for (final plan in plans) {
         final id = plan['id'] as String;
         await _plansStore.record(id).put(txn, plan);
+      }
+
+      await _logsStore.delete(txn);
+      for (final log in logs) {
+        final id = log['id'] as String;
+        await _logsStore.record(id).put(txn, log);
       }
 
       if (rawSettings is Map<String, dynamic>) {
