@@ -88,18 +88,20 @@ class PlanLifecycleService {
     }
   }
 
+  /// Returns all past-due plans that are still unfinished (any status except
+  /// `done` or `cancelled`, including `todo`, `inProgress`, and `waiting`)
+  /// so they automatically carry over to Today.
   static List<PlanItem> findRolloverCandidates(
     List<PlanItem> items,
     DateTime now,
   ) {
     final todayStart = AppDateFormatter.startOfLocalDay(now);
     return items.where((item) {
-      if (item.horizon != PlanHorizon.daily) return false;
-      if (item.status != PlanStatus.todo &&
-          item.status != PlanStatus.inProgress) {
-        return false;
-      }
-      final target = item.targetDate ?? item.createdAt;
+      if (item.isTerminal) return false;
+      final DateTime? target = item.horizon == PlanHorizon.daily
+          ? (item.targetDate ?? item.createdAt)
+          : item.targetDate;
+      if (target == null) return false;
       return AppDateFormatter.startOfLocalDay(target).isBefore(todayStart);
     }).toList();
   }

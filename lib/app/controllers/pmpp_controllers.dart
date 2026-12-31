@@ -144,6 +144,7 @@ class PlanningController extends ChangeNotifier {
   List<CompletionRecord> _completionLogs = const [];
   late DateTime _selectedDay;
   bool _isLoading = true;
+  bool _isRollingOver = false;
 
   List<PlanItem> get plans => _plans;
   List<PlanCategory> get categories => _categories;
@@ -158,6 +159,7 @@ class PlanningController extends ChangeNotifier {
   Future<void> init() async {
     _categories = await _categoryRepository.getAll();
     _plans = await _planRepository.getAllPlans();
+    await syncAutoRollover(notify: false);
     if (_analyticsRepository != null) {
       _completionLogs = await _analyticsRepository.getAll();
     }
@@ -172,6 +174,7 @@ class PlanningController extends ChangeNotifier {
       _plans = items;
       _isLoading = false;
       notifyListeners();
+      unawaited(syncAutoRollover());
     });
     if (_analyticsRepository != null) {
       _logSub = _analyticsRepository.watchAll().listen((logs) {
@@ -204,6 +207,29 @@ class PlanningController extends ChangeNotifier {
   void resetToToday() {
     _selectedDay = AppDateFormatter.startOfLocalDay(now);
     notifyListeners();
+    unawaited(syncAutoRollover());
+  }
+
+  /// Automatically moves any unfinished past plans (any status other than
+  /// `done` or `cancelled`) forward to today's local date.
+  Future<void> syncAutoRollover({bool notify = true}) async {
+    if (_isRollingOver) return;
+    final candidates = PlanLifecycleService.findRolloverCandidates(_plans, now);
+    if (candidates.isEmpty) return;
+
+    _isRollingOver = true;
+    try {
+      final ts = now;
+      final rolled = candidates
+          .map((c) => PlanLifecycleService.rolloverToDate(c, ts, ts))
+          .toList();
+      final byId = {for (final r in rolled) r.id: r};
+      _plans = _plans.map((p) => byId[p.id] ?? p).toList();
+      if (notify) notifyListeners();
+      await _planRepository.saveMany(rolled);
+    } finally {
+      _isRollingOver = false;
+    }
   }
 
   /// Plans scheduled for [selectedDay] (Daily + due Short-Term/Long-Term goals),
@@ -512,6 +538,7 @@ class PlanningController extends ChangeNotifier {
     final summary = await _backupService.importFromJson(rawJson);
     _categories = await _categoryRepository.getAll(seedIfEmpty: false);
     _plans = await _planRepository.getAllPlans();
+    await syncAutoRollover(notify: false);
     if (_analyticsRepository != null) {
       _completionLogs = await _analyticsRepository.getAll();
     }

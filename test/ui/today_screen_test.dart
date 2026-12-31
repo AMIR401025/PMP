@@ -103,6 +103,38 @@ void main() {
         createdAt: DateTime(2026, 12, 26),
         updatedAt: DateTime(2026, 12, 26),
       ),
+      PlanItem(
+        id: 'old_wait',
+        title: 'منتظر تایید استاد دیروز',
+        horizon: PlanHorizon.daily,
+        categoryId: 'cat_study',
+        status: PlanStatus.waiting,
+        waitingFor: 'استاد',
+        targetDate: DateTime(2026, 12, 26),
+        createdAt: DateTime(2026, 12, 26),
+        updatedAt: DateTime(2026, 12, 26),
+      ),
+      PlanItem(
+        id: 'old_done',
+        title: 'کار انجام‌شده دیروز',
+        horizon: PlanHorizon.daily,
+        categoryId: 'cat_study',
+        status: PlanStatus.done,
+        targetDate: DateTime(2026, 12, 26),
+        createdAt: DateTime(2026, 12, 26),
+        updatedAt: DateTime(2026, 12, 26),
+        completedAt: DateTime(2026, 12, 26),
+      ),
+      PlanItem(
+        id: 'old_cancel',
+        title: 'کار ردشده دیروز',
+        horizon: PlanHorizon.daily,
+        categoryId: 'cat_study',
+        status: PlanStatus.cancelled,
+        targetDate: DateTime(2026, 12, 26),
+        createdAt: DateTime(2026, 12, 26),
+        updatedAt: DateTime(2026, 12, 26),
+      ),
     ]);
     final catRepo = _MemCatRepo();
     final planningCtrl = PlanningController(
@@ -135,11 +167,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Shamsi date header + both today plans + rollover section
+    // Shamsi date header + today plans + auto-rolled unfinished (todo & waiting)
+    // while past done & cancelled stay on yesterday and are not moved to Today.
     expect(find.textContaining('۶ دی ۱۴۰۵'), findsOneWidget);
     expect(find.text('مطالعه فصل ۱ بازیابی اطلاعات'), findsOneWidget);
     expect(find.text('پیاده‌سازی API پروژه'), findsOneWidget);
     expect(find.text('مرور مقاله دیروز'), findsOneWidget);
+    expect(find.text('منتظر تایید استاد دیروز'), findsOneWidget);
+    expect(find.text('کار انجام‌شده دیروز'), findsNothing);
+    expect(find.text('کار ردشده دیروز'), findsNothing);
+    expect(planningCtrl.rolloverCandidates, isEmpty);
 
     // Filter by Study & Uni category -> hides Project task
     await tester.tap(find.text('دانشگاه و درس').first);
@@ -147,12 +184,10 @@ void main() {
     expect(find.text('مطالعه فصل ۱ بازیابی اطلاعات'), findsOneWidget);
     expect(find.text('پیاده‌سازی API پروژه'), findsNothing);
 
-    // Reset filter to All -> roll over yesterday item to today
+    // Reset filter to All -> project task reappears
     await tester.tap(find.text('همه'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('انتقال همه به امروز'));
-    await tester.pumpAndSettle();
-    expect(planningCtrl.rolloverCandidates, isEmpty);
+    expect(find.text('پیاده‌سازی API پروژه'), findsOneWidget);
 
     await planRepo.dispose();
     await catRepo.dispose();

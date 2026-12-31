@@ -158,4 +158,69 @@ void main() {
       expect(drafts.first.priority, PlanPriority.high);
     });
   });
+
+  group('Automatic Past Unfinished Rollover', () {
+    test(
+        'includes every non-terminal status (todo, inProgress, waiting) and excludes done/cancelled',
+        () {
+      final yesterday = DateTime(2026, 12, 26, 9, 0);
+      final pastTodo = makePlan(
+        id: 'p_todo',
+        status: PlanStatus.todo,
+        targetDate: yesterday,
+      );
+      final pastInProgress = makePlan(
+        id: 'p_prog',
+        status: PlanStatus.inProgress,
+        targetDate: yesterday,
+      );
+      final pastWaiting = makePlan(
+        id: 'p_wait',
+        status: PlanStatus.waiting,
+        targetDate: yesterday,
+      );
+      final pastShortTerm = makePlan(
+        id: 'p_short',
+        horizon: PlanHorizon.shortTerm,
+        status: PlanStatus.todo,
+        targetDate: yesterday,
+      );
+      final unscheduledLongTerm = PlanItem(
+        id: 'p_long_null',
+        title: 'Unscheduled Goal',
+        horizon: PlanHorizon.longTerm,
+        status: PlanStatus.todo,
+        createdAt: yesterday,
+        updatedAt: yesterday,
+      );
+      final pastDone = makePlan(
+        id: 'p_done',
+        status: PlanStatus.done,
+        targetDate: yesterday,
+      );
+      final pastCancelled = makePlan(
+        id: 'p_cancel',
+        status: PlanStatus.cancelled,
+        targetDate: yesterday,
+      );
+
+      final candidates = PlanLifecycleService.findRolloverCandidates(
+        [
+          pastTodo,
+          pastInProgress,
+          pastWaiting,
+          pastShortTerm,
+          unscheduledLongTerm,
+          pastDone,
+          pastCancelled,
+        ],
+        today,
+      );
+
+      expect(
+        candidates.map((e) => e.id).toList(),
+        ['p_todo', 'p_prog', 'p_wait', 'p_short'],
+      );
+    });
+  });
 }
