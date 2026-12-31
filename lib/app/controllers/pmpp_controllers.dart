@@ -14,6 +14,7 @@ import 'package:pmpp/modules/planning/domain/entities/plan_item.dart';
 import 'package:pmpp/modules/planning/domain/entities/sub_task.dart';
 import 'package:pmpp/modules/planning/domain/repositories/plan_repository.dart';
 import 'package:pmpp/modules/planning/domain/services/plan_lifecycle_service.dart';
+import 'package:pmpp/modules/reminder/domain/notification_scheduler.dart';
 import 'package:pmpp/modules/reminder/domain/reminder_detector.dart';
 import 'package:pmpp/modules/security/data/security_repository.dart';
 import 'package:pmpp/modules/settings/data/settings_repository.dart';
@@ -123,8 +124,11 @@ class PlanningController extends ChangeNotifier {
     required this._categoryRepository,
     this._analyticsRepository,
     this._backupService,
+    NotificationScheduler? notificationScheduler,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+  })  : _notificationScheduler =
+            notificationScheduler ?? const NoOpNotificationScheduler(),
+        _clock = clock ?? DateTime.now {
     _selectedDay = AppDateFormatter.startOfLocalDay(_clock());
   }
 
@@ -132,6 +136,7 @@ class PlanningController extends ChangeNotifier {
   final CategoryRepository _categoryRepository;
   final AnalyticsRepository? _analyticsRepository;
   final BackupService? _backupService;
+  final NotificationScheduler _notificationScheduler;
   final DateTime Function() _clock;
   final Uuid _uuid = const Uuid();
 
@@ -143,6 +148,7 @@ class PlanningController extends ChangeNotifier {
   List<PlanCategory> _categories = const [];
   List<CompletionRecord> _completionLogs = const [];
   late DateTime _selectedDay;
+  String _notificationLocale = 'fa';
   bool _isLoading = true;
   bool _isRollingOver = false;
 
@@ -152,6 +158,7 @@ class PlanningController extends ChangeNotifier {
   DateTime get selectedDay => _selectedDay;
   bool get isLoading => _isLoading;
   DateTime get now => _clock();
+  bool get supportsLocalNotifications => _notificationScheduler.isSupported;
 
   bool get isViewingToday =>
       AppDateFormatter.isSameLocalDay(_selectedDay, now);
@@ -165,6 +172,7 @@ class PlanningController extends ChangeNotifier {
     }
     _isLoading = false;
     notifyListeners();
+    unawaited(_syncNotifications());
 
     _catSub = _categoryRepository.watchAll().listen((items) {
       _categories = items;
@@ -175,6 +183,7 @@ class PlanningController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       unawaited(syncAutoRollover());
+      unawaited(_syncNotifications());
     });
     if (_analyticsRepository != null) {
       _logSub = _analyticsRepository.watchAll().listen((logs) {
@@ -202,6 +211,29 @@ class PlanningController extends ChangeNotifier {
       _selectedDay.add(Duration(days: deltaDays)),
     );
     notifyListeners();
+  }
+
+  void syncNotificationLocale(String lang) {
+    if (_notificationLocale == lang) return;
+    _notificationLocale = lang;
+    unawaited(_syncNotifications());
+  }
+
+  Future<bool> requestNotificationPermissions() =>
+      _notificationScheduler.requestPermissions();
+
+  Future<bool> areNotificationsEnabled() =>
+      _notificationScheduler.areNotificationsEnabled();
+
+  Future<void> sendTestNotification(String lang) =>
+      _notificationScheduler.showInstantTestNotification(lang: lang);
+
+  Future<void> _syncNotifications() async {
+    await _notificationScheduler.syncPlanNotifications(
+      _plans,
+      lang: _notificationLocale,
+      now: now,
+    );
   }
 
   void resetToToday() {

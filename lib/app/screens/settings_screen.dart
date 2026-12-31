@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pmpp/app/controllers/pmpp_controllers.dart';
 import 'package:pmpp/app/widgets/apple_grouped_section.dart';
@@ -230,7 +231,12 @@ class SettingsScreen extends StatelessWidget {
       SnackBar(
         content: Text(
           downloaded
-              ? l10n.t('فایل بکاپ دانلود شد.', 'Backup file downloaded.')
+              ? (kIsWeb
+                  ? l10n.t('فایل بکاپ دانلود شد.', 'Backup file downloaded.')
+                  : l10n.t(
+                      'فایل بکاپ ذخیره شد و در حافظه کلیپ‌بورد کپی گردید.',
+                      'Backup file saved locally and copied to clipboard.',
+                    ))
               : l10n.t(
                   'خروجی بکاپ آماده شد.',
                   'Backup JSON generated.',
@@ -240,12 +246,76 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  Future<String?> _showNativeRestorePrompt(
+    BuildContext context,
+    String? latestFileJson,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final textCtrl = TextEditingController(text: latestFileJson ?? '');
+    final result = await showCupertinoDialog<String?>(
+      context: context,
+      builder: (dialogCtx) => CupertinoAlertDialog(
+        title: Text(l10n.t('بازیابی بکاپ JSON', 'Restore JSON Backup')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                latestFileJson != null
+                    ? l10n.t(
+                        'آخرین فایل بکاپ بارگذاری شد؛ می‌توانید تایید کنید یا متن JSON دیگری جای‌گذاری نمایید.',
+                        'Latest saved backup loaded; confirm or paste different JSON.',
+                      )
+                    : l10n.t(
+                        'متن JSON بکاپ را اینجا جای‌گذاری کنید:',
+                        'Paste your backup JSON text below:',
+                      ),
+                style: const TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Material(
+                color: Colors.transparent,
+                child: TextField(
+                  controller: textCtrl,
+                  maxLines: 4,
+                  style: const TextStyle(fontSize: 11),
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(dialogCtx).pop(null),
+            child: Text(l10n.cancel),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogCtx).pop(textCtrl.text.trim()),
+            child: Text(l10n.t('بازیابی', 'Restore')),
+          ),
+        ],
+      ),
+    );
+    textCtrl.dispose();
+    if (result == null || result.isEmpty) return null;
+    return result;
+  }
+
   Future<void> _handleImportBackup(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
     final planning = context.read<PlanningController>();
     final settingsCtrl = context.read<SettingsController>();
 
-    final raw = await pickBackupFileText();
+    String? raw = await pickBackupFileText();
+    if (!kIsWeb && context.mounted) {
+      raw = await _showNativeRestorePrompt(context, raw);
+    }
     if (raw == null || !context.mounted) return;
 
     try {
@@ -514,9 +584,17 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // Offline AI & iPhone PWA Info
+              // Offline AI & Platform Info (Android Notifications/DB or iPhone PWA)
               AppleGroupedSection(
-                header: l10n.t('ماژول هوش مصنوعی و نصب آیفون', 'Modular AI & iPhone PWA'),
+                header: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                    ? l10n.t(
+                        'ماژول هوش مصنوعی، دیتابیس و نوتیفیکیشن اندروید',
+                        'Modular AI, Android DB & Notifications',
+                      )
+                    : l10n.t(
+                        'ماژول هوش مصنوعی و نصب آیفون',
+                        'Modular AI & iPhone PWA',
+                      ),
                 children: [
                   ListTile(
                     dense: true,
@@ -533,26 +611,111 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  ListTile(
-                    dense: true,
-                    leading: Icon(
-                      CupertinoIcons.device_phone_portrait,
-                      size: 20,
-                      color: AppTheme.accent(b),
+                  if (!kIsWeb &&
+                      defaultTargetPlatform == TargetPlatform.android) ...[
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        CupertinoIcons.bell_circle_fill,
+                        size: 20,
+                        color: AppTheme.accent(b),
+                      ),
+                      title: Text(
+                        l10n.t(
+                          'مجوز یادآور و آلارم دقیق اندروید',
+                          'Android Offline Reminder Permission',
+                        ),
+                      ),
+                      subtitle: Text(
+                        l10n.t(
+                          'اعلان‌ها حتی هنگام خاموش بودن صفحه یا بستن برنامه زمان‌بندی می‌شوند.',
+                          'Schedules exact reminders even when the screen is off.',
+                        ),
+                      ),
+                      trailing: Text(
+                        l10n.t('بررسی', 'Grant'),
+                        style: TextStyle(
+                          color: AppTheme.accent(b),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onTap: () async {
+                        final ok =
+                            await planningCtrl.requestNotificationPermissions();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? l10n.t(
+                                      'مجوز نوتیفیکیشن اندروید تایید شد.',
+                                      'Android notification permission granted.',
+                                    )
+                                  : l10n.t(
+                                      'لطفاً در تنظیمات گوشی دسترسی اعلان را فعال کنید.',
+                                      'Please allow notifications in Android Settings.',
+                                    ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                    title: Text(
-                      l10n.t(
-                        'نصب روی آیفون XS (PWA)',
-                        'Install on iPhone XS (PWA)',
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        CupertinoIcons.paperplane_fill,
+                        size: 20,
+                        color: AppTheme.accent(b),
+                      ),
+                      title: Text(
+                        l10n.t(
+                          'ارسال نوتیفیکیشن تست فوری',
+                          'Send Test Notification',
+                        ),
+                      ),
+                      onTap: () => planningCtrl.sendTestNotification(l10n.lang),
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        CupertinoIcons.archivebox_fill,
+                        size: 20,
+                        color: Colors.green,
+                      ),
+                      title: Text(
+                        l10n.t(
+                          'دیتابیس لوکال اندروید فعال است',
+                          'Android Local Database Active',
+                        ),
+                      ),
+                      subtitle: Text(
+                        l10n.t(
+                          'ذخیره‌سازی دائمی فایل دیتابیس آفلاین در حافظه امن برنامه',
+                          'Persistent offline Sembast IO database in private app storage.',
+                        ),
                       ),
                     ),
-                    subtitle: Text(
-                      l10n.t(
-                        'در Safari روی Share بزنید و Add to Home Screen را انتخاب کنید.',
-                        'In iOS Safari, tap Share -> Add to Home Screen.',
+                  ] else
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        CupertinoIcons.device_phone_portrait,
+                        size: 20,
+                        color: AppTheme.accent(b),
+                      ),
+                      title: Text(
+                        l10n.t(
+                          'نصب روی آیفون XS (PWA)',
+                          'Install on iPhone XS (PWA)',
+                        ),
+                      ),
+                      subtitle: Text(
+                        l10n.t(
+                          'در Safari روی Share بزنید و Add to Home Screen را انتخاب کنید.',
+                          'In iOS Safari, tap Share -> Add to Home Screen.',
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ]),

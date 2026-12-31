@@ -21,6 +21,7 @@ import 'package:pmpp/modules/analytics/data/analytics_repository.dart';
 import 'package:pmpp/modules/categories/data/category_repository.dart';
 import 'package:pmpp/modules/planning/domain/entities/plan_enums.dart';
 import 'package:pmpp/modules/planning/domain/repositories/plan_repository.dart';
+import 'package:pmpp/modules/reminder/domain/notification_scheduler.dart';
 import 'package:pmpp/modules/security/data/security_repository.dart';
 import 'package:pmpp/modules/settings/data/settings_repository.dart';
 import 'package:provider/provider.dart';
@@ -37,6 +38,7 @@ class PmppApp extends StatefulWidget {
     required this.aiEngine,
     this.analyticsRepository,
     this.backupService,
+    this.notificationScheduler,
     this.clock,
   });
 
@@ -47,6 +49,7 @@ class PmppApp extends StatefulWidget {
   final AiPlannerEngine aiEngine;
   final AnalyticsRepository? analyticsRepository;
   final BackupService? backupService;
+  final NotificationScheduler? notificationScheduler;
   final DateTime Function()? clock;
 
   @override
@@ -79,6 +82,7 @@ class _PmppAppState extends State<PmppApp> {
             categoryRepository: widget.categoryRepository,
             analyticsRepository: widget.analyticsRepository,
             backupService: widget.backupService,
+            notificationScheduler: widget.notificationScheduler,
             clock: widget.clock,
           )..init(),
         ),
@@ -200,7 +204,9 @@ class _PmppAppleShellState extends State<_PmppAppleShell>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final b = Theme.of(context).brightness;
-    final waitingCount = context.watch<PlanningController>().waitingPlans.length;
+    final planningCtrl = context.watch<PlanningController>();
+    planningCtrl.syncNotificationLocale(l10n.lang);
+    final waitingCount = planningCtrl.waitingPlans.length;
 
     final pages = [
       TodayScreen(
