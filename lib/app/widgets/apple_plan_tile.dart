@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pmpp/app/widgets/plan_ui_helpers.dart';
 import 'package:pmpp/core/l10n_calendar/app_date_formatter.dart';
@@ -83,6 +84,26 @@ class ApplePlanTile extends StatelessWidget {
                 onDeferTomorrow!();
               },
               child: Text(l10n.t('انتقال به فردا', 'Move to Tomorrow')),
+            ),
+          if (kIsWeb &&
+              !item.isTerminal &&
+              (item.reminderAt != null ||
+                  item.followUpAt != null ||
+                  item.targetDate != null))
+            CupertinoActionSheetAction(
+              onPressed: () async {
+                Navigator.of(sheetCtx).pop();
+                final ics = IcsGenerator.buildForPlan(item);
+                if (ics != null) {
+                  await exportIcsFile(
+                    filename: 'pmp-alarm-${item.id.substring(0, 6)}.ics',
+                    content: ics,
+                  );
+                }
+              },
+              child: Text(
+                l10n.t('افزودن آلارم به تقویم آیفون (.ics)', 'Add to Calendar (.ics)'),
+              ),
             ),
           if (hasCalendarDate)
             CupertinoActionSheetAction(
@@ -412,6 +433,15 @@ class ApplePlanTile extends StatelessWidget {
                           l10n.lang,
                         ),
                         color: secondaryText,
+                      ),
+                    if (item.reminderAt != null && !item.isTerminal)
+                      _AppleMetaBadge(
+                        icon: CupertinoIcons.bell_fill,
+                        label: AppDateFormatter.formatDateTime(
+                          item.reminderAt!,
+                          l10n.lang,
+                        ),
+                        color: AppTheme.statusWaiting,
                       ),
                     if (item.recurrence != PlanRecurrence.none)
                       _AppleMetaBadge(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -180,15 +181,22 @@ class _PmppAppleShell extends StatefulWidget {
 class _PmppAppleShellState extends State<_PmppAppleShell>
     with WidgetsBindingObserver {
   int _tabIndex = 0;
+  Timer? _alertTicker;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _alertTicker = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) {
+        context.read<PlanningController>().checkDueAlerts();
+      }
+    });
   }
 
   @override
   void dispose() {
+    _alertTicker?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -196,7 +204,9 @@ class _PmppAppleShellState extends State<_PmppAppleShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      context.read<PlanningController>().syncAutoRollover();
+      final ctrl = context.read<PlanningController>();
+      ctrl.syncAutoRollover();
+      ctrl.checkDueAlerts();
     }
   }
 
@@ -210,7 +220,10 @@ class _PmppAppleShellState extends State<_PmppAppleShell>
 
     final pages = [
       TodayScreen(
-        onAddPressed: () => UnifiedCaptureSheet.show(context),
+        onAddPressed: () => UnifiedCaptureSheet.show(
+          context,
+          initialTargetDate: planningCtrl.selectedDay,
+        ),
         onEditPlan: (item) =>
             UnifiedCaptureSheet.show(context, existing: item),
       ),
@@ -245,7 +258,10 @@ class _PmppAppleShellState extends State<_PmppAppleShell>
               backgroundColor: AppTheme.accent(b),
               foregroundColor: Colors.white,
               shape: const CircleBorder(),
-              onPressed: () => UnifiedCaptureSheet.show(context),
+              onPressed: () => UnifiedCaptureSheet.show(
+                context,
+                initialTargetDate: planningCtrl.selectedDay,
+              ),
               child: const Icon(CupertinoIcons.plus, size: 26),
             ),
       bottomNavigationBar: ClipRect(

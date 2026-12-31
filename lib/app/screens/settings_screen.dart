@@ -695,7 +695,69 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ] else
+                  ] else ...[
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        CupertinoIcons.bell_circle_fill,
+                        size: 20,
+                        color: AppTheme.accent(b),
+                      ),
+                      title: Text(
+                        l10n.t(
+                          'فعال‌سازی نوتیفیکیشن آیفون / مرورگر',
+                          'Enable iPhone / Web Notifications',
+                        ),
+                      ),
+                      subtitle: Text(
+                        l10n.t(
+                          'در آیفون (iOS 16.4+) پس از Add to Home Screen با زدن این دکمه نوتیفیکیشن فعال می‌شود؛ برای زنگ در حالت قفل کامل از منوی کار گزینه .ics را بزنید.',
+                          'On iOS 16.4+ PWA (after Add to Home Screen), tap to allow alerts. Use .ics on a task for Lock-Screen Calendar alarms.',
+                        ),
+                      ),
+                      trailing: Text(
+                        l10n.t('فعال‌سازی', 'Enable'),
+                        style: TextStyle(
+                          color: AppTheme.accent(b),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onTap: () async {
+                        final ok =
+                            await planningCtrl.requestNotificationPermissions();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? l10n.t(
+                                      'نوتیفیکیشن مرورگر/آیفون فعال شد.',
+                                      'Browser/iPhone notifications enabled.',
+                                    )
+                                  : l10n.t(
+                                      'روی آیفون ابتدا سایت را با Add to Home Screen به صفحه اصلی اضافه کنید و مجوز را تایید نمایید.',
+                                      'On iPhone, add PMP to Home Screen first (iOS 16.4+) and allow notifications.',
+                                    ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: Icon(
+                        CupertinoIcons.paperplane_fill,
+                        size: 20,
+                        color: AppTheme.accent(b),
+                      ),
+                      title: Text(
+                        l10n.t(
+                          'ارسال نوتیفیکیشن تست فوری',
+                          'Send Test Notification',
+                        ),
+                      ),
+                      onTap: () => planningCtrl.sendTestNotification(l10n.lang),
+                    ),
                     ListTile(
                       dense: true,
                       leading: Icon(
@@ -716,6 +778,7 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
             ]),

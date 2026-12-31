@@ -23,12 +23,14 @@ class UnifiedCaptureSheet extends StatefulWidget {
     this.existing,
     this.initialHorizon = PlanHorizon.daily,
     this.initialParentId,
+    this.initialTargetDate,
     this.startInAiTab = true,
   });
 
   final PlanItem? existing;
   final PlanHorizon initialHorizon;
   final String? initialParentId;
+  final DateTime? initialTargetDate;
   final bool startInAiTab;
 
   static Future<void> show(
@@ -36,6 +38,7 @@ class UnifiedCaptureSheet extends StatefulWidget {
     PlanItem? existing,
     PlanHorizon initialHorizon = PlanHorizon.daily,
     String? initialParentId,
+    DateTime? initialTargetDate,
     bool startInAiTab = true,
   }) {
     return showModalBottomSheet<void>(
@@ -49,6 +52,7 @@ class UnifiedCaptureSheet extends StatefulWidget {
         existing: existing,
         initialHorizon: initialHorizon,
         initialParentId: initialParentId,
+        initialTargetDate: initialTargetDate,
         startInAiTab: existing == null ? startInAiTab : false,
       ),
     );
@@ -104,7 +108,9 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
     _progress = e?.progress ?? 0;
     _categoryId = e?.categoryId;
     _parentId = e?.parentId ?? widget.initialParentId;
-    _targetDate = e?.targetDate ?? AppDateFormatter.startOfLocalDay(DateTime.now());
+    _targetDate = e?.targetDate ??
+        widget.initialTargetDate ??
+        AppDateFormatter.startOfLocalDay(DateTime.now());
     _reminderAt = e?.reminderAt;
     _followUpAt = e?.followUpAt;
     _subtasks = List<SubTask>.from(e?.subtasks ?? const []);
@@ -713,10 +719,15 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                 ],
               ),
               onTap: () async {
+                final baseDay = _targetDate ?? DateTime.now();
+                final now = DateTime.now();
+                final defaultInitial = _reminderAt ??
+                    (AppDateFormatter.isSameLocalDay(baseDay, now)
+                        ? now.add(const Duration(hours: 1))
+                        : DateTime(baseDay.year, baseDay.month, baseDay.day, 9, 0));
                 final picked = await AppleDatePickerSheet.show(
                   context,
-                  initialDate:
-                      _reminderAt ?? DateTime.now().add(const Duration(hours: 1)),
+                  initialDate: defaultInitial,
                   includeTime: true,
                 );
                 if (picked != null) setState(() => _reminderAt = picked);
@@ -999,11 +1010,15 @@ class _AiDraftCard extends StatelessWidget {
                         ),
                 ),
                 onPressed: () async {
+                  final baseDay = draft.targetDate ?? DateTime.now();
+                  final now = DateTime.now();
+                  final defaultInitial = draft.reminderAt ??
+                      (AppDateFormatter.isSameLocalDay(baseDay, now)
+                          ? now.add(const Duration(hours: 1))
+                          : DateTime(baseDay.year, baseDay.month, baseDay.day, 9, 0));
                   final picked = await AppleDatePickerSheet.show(
                     context,
-                    initialDate: draft.reminderAt ??
-                        (draft.targetDate ?? DateTime.now())
-                            .add(const Duration(hours: 1)),
+                    initialDate: defaultInitial,
                     includeTime: true,
                   );
                   if (picked != null) {

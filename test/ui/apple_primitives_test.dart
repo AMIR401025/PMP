@@ -65,6 +65,55 @@ void main() {
     expect(j.day, 15);
   });
 
+  testWidgets('AppleDatePickerSheet preserves Jalali date and exact 24h time on iPhone XS size',
+      (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    DateTime? picked;
+    final dec27 = DateTime(2026, 12, 27, 9, 15); // 6 Dey 1405 09:15
+
+    await tester.pumpWidget(
+      wrapApp(
+        lang: 'fa',
+        child: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () async {
+                picked = await AppleDatePickerSheet.show(
+                  ctx,
+                  initialDate: dec27,
+                  includeTime: true,
+                );
+              },
+              child: const Text('OpenTime'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('OpenTime'));
+    await tester.pumpAndSettle();
+
+    // Select 15 Dey 1405 and tap quick time 18:00
+    await tester.tap(find.text('۱۵').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('۱۸:۰۰'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ذخیره'));
+    await tester.pumpAndSettle();
+
+    expect(picked, isNotNull);
+    final j = Jalali.fromDateTime(picked!);
+    expect(j.year, 1405);
+    expect(j.month, 10);
+    expect(j.day, 15);
+    expect(picked!.hour, 18);
+    expect(picked!.minute, 0);
+  });
+
   testWidgets('PinLockScreen rejects wrong PIN and accepts matching PIN',
       (tester) async {
     var unlocked = false;

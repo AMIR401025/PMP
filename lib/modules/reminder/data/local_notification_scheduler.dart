@@ -64,15 +64,23 @@ class LocalNotificationScheduler implements NotificationScheduler {
     try {
       final info = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(info.identifier));
+      return;
     } catch (_) {
-      // Fallback matching device UTC offset when timezone identifier fails.
-      final offset = DateTime.now().timeZoneOffset;
-      if (offset.inMinutes == 210) {
-        tz.setLocalLocation(tz.getLocation('Asia/Tehran'));
-      } else {
-        tz.setLocalLocation(tz.UTC);
+      // Fallback by exact UTC offset (prefer Asia/Tehran for +03:30)
+    }
+
+    final deviceOffset = DateTime.now().timeZoneOffset;
+    if (deviceOffset.inMinutes == 210) {
+      tz.setLocalLocation(tz.getLocation('Asia/Tehran'));
+      return;
+    }
+    for (final loc in tz.timeZoneDatabase.locations.values) {
+      if (loc.currentTimeZone.offset == deviceOffset) {
+        tz.setLocalLocation(loc);
+        return;
       }
     }
+    tz.setLocalLocation(tz.UTC);
   }
 
   @override
@@ -159,12 +167,36 @@ class LocalNotificationScheduler implements NotificationScheduler {
     required String payload,
     PlanRecurrence recurrence = PlanRecurrence.none,
   }) async {
-    final scheduled = tz.TZDateTime.from(when, tz.local);
+    final localWhen = when.toLocal();
+    final location = tz.local;
+    final tz.TZDateTime scheduled;
+    if (location.currentTimeZone.offset == localWhen.timeZoneOffset) {
+      scheduled = tz.TZDateTime(
+        location,
+        localWhen.year,
+        localWhen.month,
+        localWhen.day,
+        localWhen.hour,
+        localWhen.minute,
+        localWhen.second,
+      );
+    } else {
+      scheduled = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.UTC,
+        localWhen.toUtc().millisecondsSinceEpoch,
+      );
+    }
+
     final components = switch (recurrence) {
       PlanRecurrence.daily => DateTimeComponents.time,
       PlanRecurrence.weekly => DateTimeComponents.dayOfWeekAndTime,
       _ => null,
     };
+
+    if (components == null &&
+        !scheduled.isAfter(tz.TZDateTime.now(scheduled.location))) {
+      return;
+    }
 
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
@@ -203,6 +235,8 @@ class LocalNotificationScheduler implements NotificationScheduler {
         matchDateTimeComponents: components,
         payload: payload,
       );
+    } on ArgumentError {
+      // Guard against edge-case clock tick crossing scheduled second.
     }
   }
 

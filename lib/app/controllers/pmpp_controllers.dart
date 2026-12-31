@@ -149,6 +149,7 @@ class PlanningController extends ChangeNotifier {
   List<CompletionRecord> _completionLogs = const [];
   late DateTime _selectedDay;
   String _notificationLocale = 'fa';
+  String _lastDueAlertSignature = '';
   bool _isLoading = true;
   bool _isRollingOver = false;
 
@@ -236,6 +237,19 @@ class PlanningController extends ChangeNotifier {
       lang: _notificationLocale,
       now: now,
     );
+  }
+
+  /// Checks whether any new reminder or follow-up has just reached its due time
+  /// while the app is open (used by the foreground 20-second ticker).
+  void checkDueAlerts() {
+    final sig = dueAlerts
+        .map((a) => '${a.item.id}:${a.scheduledAt.millisecondsSinceEpoch}')
+        .join('|');
+    if (sig != _lastDueAlertSignature) {
+      _lastDueAlertSignature = sig;
+      notifyListeners();
+      unawaited(_syncNotifications());
+    }
   }
 
   Future<void> dismissReminderAlert(ReminderAlert alert) async {
