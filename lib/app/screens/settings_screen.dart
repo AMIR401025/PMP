@@ -107,7 +107,10 @@ class SettingsScreen extends StatelessWidget {
                         controller: nameFaCtrl,
                         decoration: InputDecoration(
                           border: InputBorder.none,
-                          hintText: l10n.t('نام فارسی دسته (مثلاً: ورزش)', 'Persian name'),
+                          hintText: l10n.t(
+                            'نام دسته‌بندی (مثلاً: ورزش، مالی، مطالعه)',
+                            'Category name (e.g., Fitness, Finance)',
+                          ),
                         ),
                       ),
                     ),

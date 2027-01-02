@@ -18,6 +18,8 @@ import 'package:pmpp/modules/security/data/security_repository.dart';
 import 'package:pmpp/modules/settings/data/settings_repository.dart';
 import 'package:pmpp/modules/settings/domain/app_settings.dart';
 import 'package:sembast/sembast_io.dart';
+import 'package:timezone/data/latest_10y.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 class _SpyNotificationScheduler implements NotificationScheduler {
   int syncCount = 0;
@@ -156,6 +158,32 @@ void main() {
       expect(
         LocalNotificationScheduler.stableId('rem_task_1'),
         equals(remId),
+      );
+    });
+
+    test('buildScheduledDate preserves exact local epoch instant with UTC zone',
+        () {
+      tz_data.initializeTimeZones();
+      tz.setLocalLocation(tz.getLocation('Asia/Tehran'));
+
+      final winter = DateTime(2027, 1, 2, 19, 20);
+      final summer = DateTime(2027, 6, 15, 19, 20);
+      final scheduledWinter = LocalNotificationScheduler.buildScheduledDate(
+        winter,
+      );
+      final scheduledSummer = LocalNotificationScheduler.buildScheduledDate(
+        summer,
+      );
+
+      expect(scheduledWinter.location, tz.UTC);
+      expect(
+        scheduledWinter.millisecondsSinceEpoch,
+        winter.millisecondsSinceEpoch,
+      );
+      expect(scheduledSummer.location, tz.UTC);
+      expect(
+        scheduledSummer.millisecondsSinceEpoch,
+        summer.millisecondsSinceEpoch,
       );
     });
 

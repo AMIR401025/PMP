@@ -487,7 +487,10 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                 scrollPadding: const EdgeInsets.only(bottom: 140),
                 decoration: InputDecoration(
                   border: InputBorder.none,
-                  hintText: l10n.t('عنوان برنامه...', 'Plan title...'),
+                  hintText: l10n.t(
+                    'عنوان برنامه (مثلاً: جلسه، خرید یا مطالعه)...',
+                    'Plan title (e.g., Meeting, Errand, Reading)...',
+                  ),
                 ),
               ),
             ),
@@ -500,7 +503,10 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                 maxLines: 2,
                 decoration: InputDecoration(
                   border: InputBorder.none,
-                  hintText: l10n.t('یادداشت (اختیاری)...', 'Notes (optional)...'),
+                  hintText: l10n.t(
+                    'یادداشت یا جزئیات بیشتر (اختیاری)...',
+                    'Notes or details (optional)...',
+                  ),
                 ),
               ),
             ),
@@ -619,8 +625,8 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: l10n.t(
-                      'منتظر چه کسی یا چه پاسخی هستید؟',
-                      'Waiting on whom / what?',
+                      'منتظر پاسخ چه کسی هستید؟ (مثلاً: همکار، پشتیبانی...)',
+                      'Waiting on whom? (e.g., Colleague, Support...)',
                     ),
                   ),
                 ),
@@ -723,7 +729,7 @@ class _UnifiedCaptureSheetState extends State<UnifiedCaptureSheet> {
                 final now = DateTime.now();
                 final defaultInitial = _reminderAt ??
                     (AppDateFormatter.isSameLocalDay(baseDay, now)
-                        ? now.add(const Duration(hours: 1))
+                        ? now.add(const Duration(minutes: 10))
                         : DateTime(baseDay.year, baseDay.month, baseDay.day, 9, 0));
                 final picked = await AppleDatePickerSheet.show(
                   context,
@@ -1014,7 +1020,7 @@ class _AiDraftCard extends StatelessWidget {
                   final now = DateTime.now();
                   final defaultInitial = draft.reminderAt ??
                       (AppDateFormatter.isSameLocalDay(baseDay, now)
-                          ? now.add(const Duration(hours: 1))
+                          ? now.add(const Duration(minutes: 10))
                           : DateTime(baseDay.year, baseDay.month, baseDay.day, 9, 0));
                   final picked = await AppleDatePickerSheet.show(
                     context,

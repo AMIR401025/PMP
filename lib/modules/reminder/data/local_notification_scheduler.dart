@@ -159,19 +159,24 @@ class LocalNotificationScheduler implements NotificationScheduler {
     }
   }
 
-  Future<void> _scheduleZoned({
-    required int id,
-    required DateTime when,
-    required String title,
-    required String body,
-    required String payload,
+  /// Builds a [tz.TZDateTime] guaranteed to preserve the exact device-local
+  /// epoch instant for one-shot schedules (`UTC` avoids Android/IANA DST drift
+  /// such as Iran +03:30 vs legacy +04:30 tables).
+  static tz.TZDateTime buildScheduledDate(
+    DateTime when, {
     PlanRecurrence recurrence = PlanRecurrence.none,
-  }) async {
+  }) {
     final localWhen = when.toLocal();
+    if (recurrence == PlanRecurrence.none) {
+      return tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.UTC,
+        localWhen.millisecondsSinceEpoch,
+      );
+    }
+
     final location = tz.local;
-    final tz.TZDateTime scheduled;
     if (location.currentTimeZone.offset == localWhen.timeZoneOffset) {
-      scheduled = tz.TZDateTime(
+      return tz.TZDateTime(
         location,
         localWhen.year,
         localWhen.month,
@@ -180,12 +185,22 @@ class LocalNotificationScheduler implements NotificationScheduler {
         localWhen.minute,
         localWhen.second,
       );
-    } else {
-      scheduled = tz.TZDateTime.fromMillisecondsSinceEpoch(
-        tz.UTC,
-        localWhen.toUtc().millisecondsSinceEpoch,
-      );
     }
+    return tz.TZDateTime.fromMillisecondsSinceEpoch(
+      tz.UTC,
+      localWhen.millisecondsSinceEpoch,
+    );
+  }
+
+  Future<void> _scheduleZoned({
+    required int id,
+    required DateTime when,
+    required String title,
+    required String body,
+    required String payload,
+    PlanRecurrence recurrence = PlanRecurrence.none,
+  }) async {
+    final scheduled = buildScheduledDate(when, recurrence: recurrence);
 
     final components = switch (recurrence) {
       PlanRecurrence.daily => DateTimeComponents.time,

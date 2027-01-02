@@ -76,8 +76,8 @@ class AppLocalizations {
         'Analyzed locally. Nothing is saved until you confirm.',
       );
   String get aiInputHint => t(
-        'مثلاً: فردا مطالعه فصل ۲ بازیابی اطلاعات، ضمناً برای رویداد منتظر جواب استادم',
-        'e.g., Tomorrow study IR chapter 2, also waiting on advisor reply for event',
+        'مثلاً: فردا ساعت ۱۰ یادآور تماس کاری، ضمناً این هفته پیگیری خرید و منتظر جواب همکارم',
+        'e.g., Tomorrow at 10 am remind me to call client, also follow up waiting on colleague reply',
       );
   String get aiAnalyzeBtn => t('تحلیل و پیش‌نمایش', 'Analyze & Preview');
   String get confirmAndAdd => t('تأیید و ثبت', 'Confirm & Save');
