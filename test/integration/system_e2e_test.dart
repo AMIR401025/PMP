@@ -41,6 +41,13 @@ void main() {
       });
       await tester.pumpAndSettle();
 
+      // Dismiss first-launch onboarding tour via Skip ('رد کردن')
+      await tester.tap(find.byKey(const Key('onboarding_skip_btn')));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pumpAndSettle();
+
       // 1. Open Unified Capture Sheet via '+' FAB -> AI tab
       await tester.tap(find.byIcon(CupertinoIcons.plus));
       await tester.pumpAndSettle();

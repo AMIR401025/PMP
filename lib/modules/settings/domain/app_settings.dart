@@ -5,24 +5,29 @@ class AppSettings {
   const AppSettings({
     this.localeCode = 'fa',
     this.themeMode = ThemeMode.system,
+    this.hasSeenOnboarding = false,
   });
 
   final String localeCode;
   final ThemeMode themeMode;
+  final bool hasSeenOnboarding;
 
   AppSettings copyWith({
     String? localeCode,
     ThemeMode? themeMode,
+    bool? hasSeenOnboarding,
   }) {
     return AppSettings(
       localeCode: localeCode ?? this.localeCode,
       themeMode: themeMode ?? this.themeMode,
+      hasSeenOnboarding: hasSeenOnboarding ?? this.hasSeenOnboarding,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'localeCode': localeCode,
         'themeMode': themeMode.name,
+        'hasSeenOnboarding': hasSeenOnboarding,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -34,6 +39,7 @@ class AppSettings {
     return AppSettings(
       localeCode: json['localeCode'] as String? ?? 'fa',
       themeMode: parsedMode,
+      hasSeenOnboarding: json['hasSeenOnboarding'] as bool? ?? false,
     );
   }
 }

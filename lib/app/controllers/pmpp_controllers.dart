@@ -21,18 +21,21 @@ import 'package:pmpp/modules/settings/data/settings_repository.dart';
 import 'package:pmpp/modules/settings/domain/app_settings.dart';
 import 'package:uuid/uuid.dart';
 
-/// Controls locale (`fa`/`en`) and balanced Light/Dark theme settings.
+/// Controls locale (`fa`/`en`), balanced Light/Dark theme, and onboarding state.
 class SettingsController extends ChangeNotifier {
   SettingsController(this._repository);
 
   final SettingsRepository _repository;
   AppSettings _settings = const AppSettings();
+  bool _isInitialized = false;
 
   AppSettings get settings => _settings;
   Locale get locale => Locale(_settings.localeCode);
+  bool get isInitialized => _isInitialized;
 
   Future<void> init() async {
     _settings = await _repository.load();
+    _isInitialized = true;
     notifyListeners();
   }
 
@@ -44,6 +47,19 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setThemeMode(ThemeMode mode) async {
     _settings = _settings.copyWith(themeMode: mode);
+    notifyListeners();
+    await _repository.save(_settings);
+  }
+
+  Future<void> completeOnboarding() async {
+    if (_settings.hasSeenOnboarding) return;
+    _settings = _settings.copyWith(hasSeenOnboarding: true);
+    notifyListeners();
+    await _repository.save(_settings);
+  }
+
+  Future<void> replayOnboarding() async {
+    _settings = _settings.copyWith(hasSeenOnboarding: false);
     notifyListeners();
     await _repository.save(_settings);
   }

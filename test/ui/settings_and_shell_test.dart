@@ -146,6 +146,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Skip first-launch walkthrough cleanly
+    await tester.tap(find.byKey(const Key('onboarding_skip_btn')));
+    await tester.pumpAndSettle();
+
     // Verify all 4 Apple tabs and switch to Settings
     expect(find.byType(CupertinoTabBar), findsOneWidget);
     await tester.tap(find.text('تنظیمات'));
@@ -204,7 +208,8 @@ void main() {
       (tester) async {
     final planRepo = _MemPlanRepo();
     final catRepo = _MemCatRepo();
-    final settingsRepo = _MemSettingsRepo();
+    final settingsRepo = _MemSettingsRepo()
+      ..save(const AppSettings(hasSeenOnboarding: true));
     final securityRepo = _MemSecurityRepo();
 
     await tester.pumpWidget(

@@ -587,33 +587,10 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // Offline AI & Platform Info (Android Notifications/DB or iPhone PWA)
+              // Notifications & App Guide (Clean user-facing section without AI jargon)
               AppleGroupedSection(
-                header: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                    ? l10n.t(
-                        'ماژول هوش مصنوعی، دیتابیس و نوتیفیکیشن اندروید',
-                        'Modular AI, Android DB & Notifications',
-                      )
-                    : l10n.t(
-                        'ماژول هوش مصنوعی و نصب آیفون',
-                        'Modular AI & iPhone PWA',
-                      ),
+                header: l10n.t('نوتیفیکیشن و راهنما', 'Notifications & Guide'),
                 children: [
-                  ListTile(
-                    dense: true,
-                    leading: Icon(
-                      CupertinoIcons.sparkles,
-                      size: 20,
-                      color: AppTheme.accent(b),
-                    ),
-                    title: Text(l10n.aiTabLabel),
-                    subtitle: Text(
-                      l10n.t(
-                        'موتور آفلاین سریع و مستقل فعال است (آماده اتصال به مدل اختصاصی در آینده)',
-                        'Fast decoupled offline engine active (ready for custom model swap)',
-                      ),
-                    ),
-                  ),
                   if (!kIsWeb &&
                       defaultTargetPlatform == TargetPlatform.android) ...[
                     ListTile(
@@ -625,18 +602,18 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       title: Text(
                         l10n.t(
-                          'مجوز یادآور و آلارم دقیق اندروید',
-                          'Android Offline Reminder Permission',
+                          'فعال‌سازی نوتیفیکیشن و یادآور',
+                          'Enable Reminders & Notifications',
                         ),
                       ),
                       subtitle: Text(
                         l10n.t(
-                          'اعلان‌ها حتی هنگام خاموش بودن صفحه یا بستن برنامه زمان‌بندی می‌شوند.',
-                          'Schedules exact reminders even when the screen is off.',
+                          'اعلان‌ها سر ساعت مشخص حتی با صفحه خاموش ارسال می‌شوند.',
+                          'Delivers scheduled reminders even when the screen is off.',
                         ),
                       ),
                       trailing: Text(
-                        l10n.t('بررسی', 'Grant'),
+                        l10n.t('فعال‌سازی', 'Enable'),
                         style: TextStyle(
                           color: AppTheme.accent(b),
                           fontWeight: FontWeight.w600,
@@ -678,26 +655,6 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       onTap: () => planningCtrl.sendTestNotification(l10n.lang),
                     ),
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(
-                        CupertinoIcons.archivebox_fill,
-                        size: 20,
-                        color: Colors.green,
-                      ),
-                      title: Text(
-                        l10n.t(
-                          'دیتابیس لوکال اندروید فعال است',
-                          'Android Local Database Active',
-                        ),
-                      ),
-                      subtitle: Text(
-                        l10n.t(
-                          'ذخیره‌سازی دائمی فایل دیتابیس آفلاین در حافظه امن برنامه',
-                          'Persistent offline Sembast IO database in private app storage.',
-                        ),
-                      ),
-                    ),
                   ] else ...[
                     ListTile(
                       dense: true,
@@ -714,8 +671,8 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       subtitle: Text(
                         l10n.t(
-                          'در آیفون (iOS 16.4+) پس از Add to Home Screen با زدن این دکمه نوتیفیکیشن فعال می‌شود؛ برای زنگ در حالت قفل کامل از منوی کار گزینه .ics را بزنید.',
-                          'On iOS 16.4+ PWA (after Add to Home Screen), tap to allow alerts. Use .ics on a task for Lock-Screen Calendar alarms.',
+                          'در آیفون پس از Add to Home Screen با زدن این دکمه نوتیفیکیشن فعال می‌شود؛ برای زنگ در حالت قفل کامل از منوی کار گزینه .ics را بزنید.',
+                          'On iOS PWA (after Add to Home Screen), tap to allow alerts. Use .ics on a task for Lock-Screen Calendar alarms.',
                         ),
                       ),
                       trailing: Text(
@@ -739,7 +696,7 @@ class SettingsScreen extends StatelessWidget {
                                     )
                                   : l10n.t(
                                       'روی آیفون ابتدا سایت را با Add to Home Screen به صفحه اصلی اضافه کنید و مجوز را تایید نمایید.',
-                                      'On iPhone, add PMP to Home Screen first (iOS 16.4+) and allow notifications.',
+                                      'On iPhone, add PMP to Home Screen first and allow notifications.',
                                     ),
                             ),
                           ),
@@ -770,8 +727,8 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       title: Text(
                         l10n.t(
-                          'نصب روی آیفون XS (PWA)',
-                          'Install on iPhone XS (PWA)',
+                          'نصب روی آیفون (PWA)',
+                          'Install on iPhone (PWA)',
                         ),
                       ),
                       subtitle: Text(
@@ -782,6 +739,28 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                   ],
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      CupertinoIcons.compass_fill,
+                      size: 20,
+                      color: AppTheme.accent(b),
+                    ),
+                    title: Text(
+                      l10n.t(
+                        'مشاهده راهنمای گام‌به‌گام برنامه',
+                        'Replay App Walkthrough Guide',
+                      ),
+                    ),
+                    trailing: Icon(
+                      l10n.isPersian
+                          ? CupertinoIcons.chevron_back
+                          : CupertinoIcons.chevron_forward,
+                      size: 16,
+                      color: AppTheme.secondaryText(b),
+                    ),
+                    onTap: () => settingsCtrl.replayOnboarding(),
+                  ),
                 ],
               ),
             ]),

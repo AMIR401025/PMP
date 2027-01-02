@@ -10,6 +10,7 @@ import 'package:pmpp/app/screens/dashboard_screen.dart';
 import 'package:pmpp/app/screens/settings_screen.dart';
 import 'package:pmpp/app/screens/today_screen.dart';
 import 'package:pmpp/app/screens/waiting_screen.dart';
+import 'package:pmpp/app/widgets/onboarding_tour_overlay.dart';
 import 'package:pmpp/app/widgets/pin_lock_screen.dart';
 import 'package:pmpp/app/widgets/unified_capture_sheet.dart';
 import 'package:pmpp/core/l10n_calendar/app_localizations.dart';
@@ -153,8 +154,9 @@ class _SecurityGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final security = context.watch<SecurityController>();
+    final settingsCtrl = context.watch<SettingsController>();
 
-    if (!security.isInitialized) {
+    if (!security.isInitialized || !settingsCtrl.isInitialized) {
       return const Scaffold(
         body: Center(child: CupertinoActivityIndicator()),
       );
@@ -167,7 +169,17 @@ class _SecurityGate extends StatelessWidget {
       );
     }
 
-    return const _PmppAppleShell();
+    return Stack(
+      children: [
+        const _PmppAppleShell(),
+        if (!settingsCtrl.settings.hasSeenOnboarding)
+          Positioned.fill(
+            child: OnboardingTourOverlay(
+              onFinish: settingsCtrl.completeOnboarding,
+            ),
+          ),
+      ],
+    );
   }
 }
 
